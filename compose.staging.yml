@@ -33,6 +33,7 @@ services:
       CARE_HOST: ${CARE_HOST:?Set CARE_HOST}
       API_HOST: ${API_HOST:?Set API_HOST}
       CONSOLE_HOST: ${CONSOLE_HOST:?Set CONSOLE_HOST}
+      ACCOUNT_HOST: ${ACCOUNT_HOST:-http://fsandcube-account.fildah.com}
       CADDY_TRUSTED_PROXIES: ${STAGING_NETWORK_CIDR:?Set STAGING_NETWORK_CIDR}
       STAGING_PROXY_HEADERS: |
         header_up X-Forwarded-Proto {http.request.header.X-Forwarded-Proto}
@@ -123,6 +124,41 @@ services:
     environment:
       CF_ACCESS_CLIENT_ID: ${CF_ACCESS_CLIENT_ID:-}
       CF_ACCESS_CLIENT_SECRET: ${CF_ACCESS_CLIENT_SECRET:-}
+  # Fildah Account: its own database on the shared Postgres, behind ACCOUNT_HOST.
+  # Off until COMPOSE_PROFILES includes account.
+  account-api:
+    profiles: [account]
+    image: ${ACCOUNT_API_IMAGE:-fildah-staging/account-api:current}
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: ${ACCOUNT_API_MEMORY_LIMIT:-384m}
+    cpus: ${ACCOUNT_API_CPU_LIMIT:-0.25}
+    networks: !override [default]
+    depends_on: [postgres, redis]
+    environment:
+      DEBUG: "false"
+      SECRET_KEY: ${ACCOUNT_SECRET_KEY:?Set ACCOUNT_SECRET_KEY}
+      ACCOUNT_PUBLIC_ORIGIN: ${ACCOUNT_PUBLIC_ORIGIN:-https://fsandcube-account.fildah.com}
+      ALLOWED_HOSTS: ${ACCOUNT_ALLOWED_HOSTS:-fsandcube-account.fildah.com}
+      DATABASE_URL: postgres://${POSTGRES_USER:-fildah}:${POSTGRES_PASSWORD}@postgres:5432/${ACCOUNT_DB:-fildah_account}
+      REDIS_URL: redis://redis:6379/2
+      OIDC_RSA_PRIVATE_KEY_FILE: /run/secrets/account_oidc_key
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      ACCOUNT_EMAIL_FROM: ${ACCOUNT_EMAIL_FROM:-no-reply@fildah.com}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      MEDIA_ROOT: /app/media
+    secrets: [account_oidc_key]
+    volumes:
+      - account_media:/app/media
+  account-web:
+    profiles: [account]
+    image: ${ACCOUNT_WEB_IMAGE:-fildah-staging/account-web:current}
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: ${ACCOUNT_WEB_MEMORY_LIMIT:-128m}
+    cpus: ${ACCOUNT_WEB_CPU_LIMIT:-0.25}
+    networks: !override [default]
   redis:
     mem_limit: ${REDIS_MEMORY_LIMIT:-256m}
     cpus: ${REDIS_CPU_LIMIT:-0.25}
@@ -134,3 +170,11 @@ networks:
     ipam:
       config:
         - subnet: ${STAGING_NETWORK_CIDR:?Set STAGING_NETWORK_CIDR}
+
+secrets:
+  account_oidc_key:
+    # A 2048-bit RSA PEM kept on the server, outside git (0600).
+    file: ${ACCOUNT_OIDC_KEY_FILE:-/srv/fildah/staging/account-oidc.pem}
+
+volumes:
+  account_media:

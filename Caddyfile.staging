@@ -74,6 +74,25 @@
 	}
 }
 
+# Fildah Account: the web app, with /api to account-api. Admin endpoints are
+# reached only by the Console over the private network, never through here.
+{$ACCOUNT_HOST} {
+	encode zstd gzip
+	@admin path /api/admin/*
+	respond @admin 404
+	handle /api/* {
+		reverse_proxy account-api:8000 {
+			header_up X-Real-IP {client_ip}
+			header_up X-Forwarded-Proto {scheme}
+			{$STAGING_PROXY_HEADERS}
+			header_up X-Forwarded-Host {host}
+		}
+	}
+	handle {
+		reverse_proxy account-web:80
+	}
+}
+
 {$BUSINESS_HOST} {
 	encode zstd gzip
 	reverse_proxy business-web:3000
