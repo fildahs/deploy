@@ -28,9 +28,9 @@ fildah.com {
 	reverse_proxy fildah-web:3000
 }
 
+# The old sign-in address: everything now signs in at the Fildah Account.
 {$AUTH_HOST:auth.fildah.com} {
-	encode zstd gzip
-	reverse_proxy auth-web:80
+	redir https://{$ACCOUNT_HOST:account.fildah.com}{uri} permanent
 }
 
 {$INDEX_HOST:index.fildah.com} {
