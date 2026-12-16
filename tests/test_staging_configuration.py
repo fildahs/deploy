@@ -90,6 +90,16 @@ class ComposeCompatibilityTests(unittest.TestCase):
                 self.assertEqual(environment['CF_ACCESS_CLIENT_ID'], 'synthetic-access-id')
                 self.assertEqual(environment['CF_ACCESS_CLIENT_SECRET'], 'synthetic-access-secret')
 
+    def test_account_media_is_shared_read_only_with_web(self):
+        with mock.patch.dict(SAFE_ENV, {'COMPOSE_PROFILES': 'care,business,account'}):
+            data = config(ROOT / 'compose.yml', ROOT / 'compose.staging.yml', staging=True)
+        api_mount = next(mount for mount in data['services']['account-api']['volumes']
+                         if mount['target'] == '/app/media')
+        web_mount = next(mount for mount in data['services']['account-web']['volumes']
+                         if mount['target'] == '/var/lib/account-media')
+        self.assertEqual(api_mount['source'], web_mount['source'])
+        self.assertTrue(web_mount['read_only'])
+
     def test_caddy_production_changes_only_redirect_and_website_port(self):
         def adapt(file):
             return json.loads(run('docker', 'run', '--rm', '--network', 'none',
@@ -105,18 +115,24 @@ class ComposeCompatibilityTests(unittest.TestCase):
                                   'headers': {'Location': ['https://www.fildah.com{http.request.uri}']}})
         www = next(route for route in routes if route.get('match') == [{'host': ['www.fildah.com']}])
         self.assertEqual(www['handle'][0]['routes'][0]['handle'][-1]['upstreams'], [{'dial': 'fildah-web:3000'}])
+        auth = next(route for route in routes if route.get('match') == [{'host': ['auth.fildah.com']}])
+        self.assertEqual(auth['handle'][0]['routes'][0]['handle'][0],
+                         {'handler': 'static_response', 'status_code': 301,
+                          'headers': {'Location': ['https://account.fildah.com{http.request.uri}']}})
         # Reverse the intended website port and redirect before comparing the frozen baseline.
         text = (ROOT / 'Caddyfile').read_text()
         text = text.replace('fildah.com {\n\tredir https://www.fildah.com{uri} permanent\n}\n', '')
         text = text.replace('fildah-web:3000', 'fildah-web:80')
         text = text.replace('{$FILDAH_HOSTS:www.fildah.com}', '{$FILDAH_HOSTS:fildah.com, www.fildah.com}')
+        text = text.replace('redir https://{$ACCOUNT_HOST:account.fildah.com}{uri} permanent',
+                            'encode zstd gzip\n\treverse_proxy auth-web:80')
         with tempfile.TemporaryDirectory() as directory:
             original = Path(directory) / 'Caddyfile'
             original.write_text(text)
             digest = hashlib.sha256(json.dumps(adapt(original), sort_keys=True).encode()).hexdigest()
         self.assertEqual(digest, (BASELINE / 'Caddyfile.sha256').read_text().strip())
 
-    def test_staging_proxy_has_exactly_seven_hosts(self):
+    def test_staging_proxy_has_exactly_eight_hosts(self):
         env = config(ROOT / 'compose.yml', ROOT / 'compose.staging.yml', staging=True)['services']['caddy']['environment']
         args = ['docker', 'run', '--rm', '--network', 'none',
                 '-v', f'{ROOT / "Caddyfile.staging"}:/etc/caddy/Caddyfile:ro']
@@ -127,7 +143,7 @@ class ComposeCompatibilityTests(unittest.TestCase):
                  for route in server.get('routes', []) for match in route.get('match', [])
                  for host in match.get('host', [])}
         self.assertEqual(hosts, {f'fsandcube-{name}.fildah.com' for name in
-                                ('www', 'auth', 'api', 'console', 'care', 'index', 'business')})
+                                ('www', 'auth', 'api', 'console', 'care', 'index', 'business', 'account')})
 
     def test_production_proxy_starts_without_upstream_containers(self):
         name = 'fildah-proxy-start-' + uuid.uuid4().hex[:10]
@@ -168,14 +184,21 @@ class ProxyHeaderTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as directory:
                 echo = Path(directory) / 'echo.conf'
                 echo.write_text('server { listen 8000; location / { default_type application/json; return 200 \'{"scheme":"$http_x_forwarded_proto","client":"$http_x_real_ip"}\'; } }')
+                media = Path(directory) / 'media'
+                (media / 'photos').mkdir(parents=True)
+                (media / 'photos' / 'avatar.jpg').write_text('synthetic-avatar')
                 run('docker', 'run', '-d', '--name', upstream, '--network', network, '--network-alias', 'api',
-                    '-v', f'{echo}:/etc/nginx/conf.d/default.conf:ro', 'nginx:1.27-alpine')
+                    '--network-alias', 'account-web',
+                    '-v', f'{echo}:/etc/nginx/conf.d/default.conf:ro',
+                    '-v', f'{ROOT.parent / "account/web/nginx.conf"}:/etc/nginx/conf.d/account.conf:ro',
+                    '-v', f'{media}:/var/lib/account-media:ro', 'nginx:1.27-alpine')
                 containers.append(upstream)
                 args = ['docker', 'run', '-d', '--name', caddy, '--network', network, '--network-alias', 'caddy',
                         '-v', f'{ROOT / "Caddyfile.staging"}:/etc/caddy/Caddyfile:ro']
                 env = {'API_HOST': 'http://staging-api.test', 'AUTH_HOST': 'http://auth.test',
                        'FILDAH_HOSTS': 'http://www.test', 'INDEX_HOST': 'http://index.test',
                        'CARE_HOST': 'http://care.test', 'CONSOLE_HOST': 'http://console.test', 'BUSINESS_HOST': 'http://business.test',
+                       'ACCOUNT_HOST': 'http://account.test',
                        'CADDY_ACME_EMAIL': 'placeholder@example.invalid', 'CADDY_TRUSTED_PROXIES': subnet,
                        'STAGING_PROXY_HEADERS': 'header_up X-Forwarded-Proto {http.request.header.X-Forwarded-Proto}'}
                 for key, value in env.items():
@@ -193,6 +216,12 @@ class ProxyHeaderTests(unittest.TestCase):
                             self.fail('Disposable staging proxy did not become ready: ' + run('docker', 'logs', caddy))
                         time.sleep(0.2)
                 self.assertEqual(result, {'scheme': 'https', 'client': '203.0.113.77'})
+                avatar = run('docker', 'exec', upstream, 'wget', '-qO-',
+                             '--header=Host: account.test', 'http://caddy/api/media/photos/avatar.jpg')
+                self.assertEqual(avatar, 'synthetic-avatar')
+                with self.assertRaises(subprocess.CalledProcessError):
+                    run('docker', 'exec', upstream, 'wget', '-qO-',
+                        '--header=Host: account.test', 'http://caddy/api/media/photos/missing.jpg')
         finally:
             for container in reversed(containers):
                 run('docker', 'rm', '-f', '-v', container)

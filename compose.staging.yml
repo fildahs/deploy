@@ -159,6 +159,8 @@ services:
     mem_limit: ${ACCOUNT_WEB_MEMORY_LIMIT:-128m}
     cpus: ${ACCOUNT_WEB_CPU_LIMIT:-0.25}
     networks: !override [default]
+    volumes:
+      - account_media:/var/lib/account-media:ro
   redis:
     mem_limit: ${REDIS_MEMORY_LIMIT:-256m}
     cpus: ${REDIS_CPU_LIMIT:-0.25}

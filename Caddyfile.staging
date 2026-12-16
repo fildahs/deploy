@@ -80,6 +80,9 @@
 	encode zstd gzip
 	@admin path /api/admin/*
 	respond @admin 404
+	handle /api/media/* {
+		reverse_proxy account-web:80
+	}
 	handle /api/* {
 		reverse_proxy account-api:8000 {
 			header_up X-Real-IP {client_ip}
