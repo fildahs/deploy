@@ -34,6 +34,7 @@ services:
       API_HOST: ${API_HOST:?Set API_HOST}
       CONSOLE_HOST: ${CONSOLE_HOST:?Set CONSOLE_HOST}
       ACCOUNT_HOST: ${ACCOUNT_HOST:-http://fsandcube-account.fildah.com}
+      STOCK_HOST: ${STOCK_HOST:-http://fsandcube-stock.fildah.com}
       CADDY_TRUSTED_PROXIES: ${STAGING_NETWORK_CIDR:?Set STAGING_NETWORK_CIDR}
       STAGING_PROXY_HEADERS: |
         header_up X-Forwarded-Proto {http.request.header.X-Forwarded-Proto}
@@ -148,9 +149,11 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       MEDIA_ROOT: /app/media
+      PRIVATE_ROOT: /app/private
     secrets: [account_oidc_key]
     volumes:
       - account_media:/app/media
+      - account_private:/app/private
   account-web:
     profiles: [account]
     image: ${ACCOUNT_WEB_IMAGE:-fildah-staging/account-web:current}
@@ -161,6 +164,38 @@ services:
     networks: !override [default]
     volumes:
       - account_media:/var/lib/account-media:ro
+  # Fildah Stock: its own database on the shared Postgres, behind STOCK_HOST;
+  # signs in through the Account. Off until COMPOSE_PROFILES includes stock.
+  stock-api:
+    profiles: [stock]
+    image: ${STOCK_API_IMAGE:-fildah-staging/stock-api:current}
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: ${STOCK_API_MEMORY_LIMIT:-384m}
+    cpus: ${STOCK_API_CPU_LIMIT:-0.25}
+    networks: !override [default]
+    depends_on: [postgres, redis]
+    environment:
+      DEBUG: "false"
+      SECRET_KEY: ${STOCK_SECRET_KEY:?Set STOCK_SECRET_KEY}
+      STOCK_PUBLIC_ORIGIN: ${STOCK_PUBLIC_ORIGIN:-https://fsandcube-stock.fildah.com}
+      ALLOWED_HOSTS: ${STOCK_ALLOWED_HOSTS:-fsandcube-stock.fildah.com}
+      DATABASE_URL: postgres://${POSTGRES_USER:-fildah}:${POSTGRES_PASSWORD}@postgres:5432/${STOCK_DB:-fildah_stock}
+      REDIS_URL: redis://redis:6379/3
+      ACCOUNT_ORIGIN: ${ACCOUNT_PUBLIC_ORIGIN:-https://fsandcube-account.fildah.com}
+      ACCOUNT_CLIENT_ID: ${STOCK_ACCOUNT_CLIENT_ID:-}
+      ACCOUNT_CLIENT_SECRET: ${STOCK_ACCOUNT_CLIENT_SECRET:-}
+      PRIVATE_ROOT: /app/private
+    volumes:
+      - stock_private:/app/private
+  stock-web:
+    profiles: [stock]
+    image: ${STOCK_WEB_IMAGE:-fildah-staging/stock-web:current}
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: ${STOCK_WEB_MEMORY_LIMIT:-128m}
+    cpus: ${STOCK_WEB_CPU_LIMIT:-0.25}
+    networks: !override [default]
   redis:
     mem_limit: ${REDIS_MEMORY_LIMIT:-256m}
     cpus: ${REDIS_CPU_LIMIT:-0.25}
@@ -180,3 +215,7 @@ secrets:
 
 volumes:
   account_media:
+  # Professional licences; never served by the web image.
+  account_private:
+  # Licences and prescriptions; never served by the web image.
+  stock_private:

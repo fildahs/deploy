@@ -100,6 +100,15 @@ class ComposeCompatibilityTests(unittest.TestCase):
         self.assertEqual(api_mount['source'], web_mount['source'])
         self.assertTrue(web_mount['read_only'])
 
+    def test_private_files_never_reach_a_web_image(self):
+        with mock.patch.dict(SAFE_ENV, {'COMPOSE_PROFILES': 'care,business,account,stock', 'STOCK_SECRET_KEY': 'synthetic'}):
+            data = config(ROOT / 'compose.yml', ROOT / 'compose.staging.yml', staging=True)
+        for product in ('account', 'stock'):
+            private = next(mount['source'] for mount in data['services'][f'{product}-api']['volumes']
+                           if mount['target'] == '/app/private')
+            web = data['services'][f'{product}-web'].get('volumes', [])
+            self.assertNotIn(private, [mount['source'] for mount in web])
+
     def test_caddy_production_changes_only_redirect_and_website_port(self):
         def adapt(file):
             return json.loads(run('docker', 'run', '--rm', '--network', 'none',
@@ -132,7 +141,7 @@ class ComposeCompatibilityTests(unittest.TestCase):
             digest = hashlib.sha256(json.dumps(adapt(original), sort_keys=True).encode()).hexdigest()
         self.assertEqual(digest, (BASELINE / 'Caddyfile.sha256').read_text().strip())
 
-    def test_staging_proxy_has_exactly_eight_hosts(self):
+    def test_staging_proxy_has_exactly_nine_hosts(self):
         env = config(ROOT / 'compose.yml', ROOT / 'compose.staging.yml', staging=True)['services']['caddy']['environment']
         args = ['docker', 'run', '--rm', '--network', 'none',
                 '-v', f'{ROOT / "Caddyfile.staging"}:/etc/caddy/Caddyfile:ro']
@@ -143,7 +152,7 @@ class ComposeCompatibilityTests(unittest.TestCase):
                  for route in server.get('routes', []) for match in route.get('match', [])
                  for host in match.get('host', [])}
         self.assertEqual(hosts, {f'fsandcube-{name}.fildah.com' for name in
-                                ('www', 'auth', 'api', 'console', 'care', 'index', 'business', 'account')})
+                                ('www', 'auth', 'api', 'console', 'care', 'index', 'business', 'account', 'stock')})
 
     def test_production_proxy_starts_without_upstream_containers(self):
         name = 'fildah-proxy-start-' + uuid.uuid4().hex[:10]
@@ -198,7 +207,7 @@ class ProxyHeaderTests(unittest.TestCase):
                 env = {'API_HOST': 'http://staging-api.test', 'AUTH_HOST': 'http://auth.test',
                        'FILDAH_HOSTS': 'http://www.test', 'INDEX_HOST': 'http://index.test',
                        'CARE_HOST': 'http://care.test', 'CONSOLE_HOST': 'http://console.test', 'BUSINESS_HOST': 'http://business.test',
-                       'ACCOUNT_HOST': 'http://account.test',
+                       'ACCOUNT_HOST': 'http://account.test', 'STOCK_HOST': 'http://stock.test',
                        'CADDY_ACME_EMAIL': 'placeholder@example.invalid', 'CADDY_TRUSTED_PROXIES': subnet,
                        'STAGING_PROXY_HEADERS': 'header_up X-Forwarded-Proto {http.request.header.X-Forwarded-Proto}'}
                 for key, value in env.items():
