@@ -28,9 +28,20 @@
 	reverse_proxy auth-web:80
 }
 
+# Fildah Index: the web app, with /api to index-api.
 {$INDEX_HOST} {
 	encode zstd gzip
-	reverse_proxy index-web:3000
+	handle /api/* {
+		reverse_proxy index-api:8000 {
+			header_up X-Real-IP {client_ip}
+			header_up X-Forwarded-Proto {scheme}
+			{$STAGING_PROXY_HEADERS}
+			header_up X-Forwarded-Host {host}
+		}
+	}
+	handle {
+		reverse_proxy index-web:3000
+	}
 }
 
 {$CARE_HOST} {

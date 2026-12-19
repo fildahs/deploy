@@ -125,8 +125,8 @@ class LocalStagingReleaseTests(unittest.TestCase):
             self.skipTest('Cross-repo workflow audit requires shared workspace')
         for repo in release.SOURCES:
             path = ROOT.parent / repo / '.github/workflows/ci.yml'
-            # stock-repo-1 retired these checkouts; rollout tooling is replaced in deploy-1.
-            if repo in ('auth-web', 'care-web', 'business-web') and not (ROOT.parent / repo).exists():
+            # stock-repo-1 and index-1 retired these checkouts; rollout tooling is replaced in deploy-1.
+            if repo in ('auth-web', 'care-web', 'business-web', 'index-web') and not (ROOT.parent / repo).exists():
                 continue
             workflow = path.read_text()
             with self.subTest(repo=repo):

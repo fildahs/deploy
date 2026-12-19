@@ -84,7 +84,8 @@ class ComposeCompatibilityTests(unittest.TestCase):
             'CF_ACCESS_CLIENT_SECRET': 'synthetic-access-secret',
         }):
             data = config(ROOT / 'compose.yml', ROOT / 'compose.staging.yml', staging=True)
-        for name in ('fildah-web', 'index-web', 'business-web'):
+        # index-web reads index-api inside the network, without Access.
+        for name in ('fildah-web', 'business-web'):
             with self.subTest(service=name):
                 environment = data['services'][name]['environment']
                 self.assertEqual(environment['CF_ACCESS_CLIENT_ID'], 'synthetic-access-id')
@@ -108,6 +109,20 @@ class ComposeCompatibilityTests(unittest.TestCase):
                            if mount['target'] == '/app/private')
             web = data['services'][f'{product}-web'].get('volumes', [])
             self.assertNotIn(private, [mount['source'] for mount in web])
+
+    def test_index_runs_on_its_own_profile_and_keeps_its_media_from_the_web_image(self):
+        with mock.patch.dict(SAFE_ENV, {'COMPOSE_PROFILES': 'care,business,account,stock,index', 'STOCK_SECRET_KEY': 'synthetic',
+                                        'INDEX_SECRET_KEY': 'synthetic'}):
+            data = config(ROOT / 'compose.yml', ROOT / 'compose.staging.yml', staging=True)
+        services = data['services']
+        media = next(mount['source'] for mount in services['index-api']['volumes'] if mount['target'] == '/app/media')
+        self.assertNotIn(media, [mount['source'] for mount in services['index-web'].get('volumes', [])])
+        self.assertEqual(services['index-web']['environment']['INDEX_API_URL'], 'http://index-api:8000')
+        self.assertEqual(services['index-beat']['command'][:4], ['celery', '-A', 'config', 'beat'])
+        self.assertEqual(services['index-api']['environment']['FILDAH_ENVIRONMENT'], 'staging')
+        with mock.patch.dict(SAFE_ENV, {'COMPOSE_PROFILES': 'care,business,account'}):
+            plain = config(ROOT / 'compose.yml', ROOT / 'compose.staging.yml', staging=True)['services']
+        self.assertFalse({'index-api', 'index-worker', 'index-beat', 'index-web'} & set(plain))
 
     def test_caddy_production_changes_only_redirect_and_website_port(self):
         def adapt(file):

@@ -15,6 +15,22 @@ x-staging-environment: &staging-environment
   OPAY_PUBLIC_KEY: ""
   OPAY_MERCHANT_ID: ""
   MEDIA_STORAGE_BACKEND: "filesystem"
+x-index-environment: &index-environment
+  DEBUG: "false"
+  FILDAH_ENVIRONMENT: staging
+  SECRET_KEY: ${INDEX_SECRET_KEY:?Set INDEX_SECRET_KEY}
+  INDEX_PUBLIC_ORIGIN: ${INDEX_PUBLIC_ORIGIN:-https://fsandcube-index.fildah.com}
+  # index-api is how index-web's server reads public pages.
+  ALLOWED_HOSTS: ${INDEX_ALLOWED_HOSTS:-fsandcube-index.fildah.com,index-api}
+  DATABASE_URL: postgres://${POSTGRES_USER:-fildah}:${POSTGRES_PASSWORD}@postgres:5432/${INDEX_DB:-fildah_index}
+  REDIS_URL: redis://redis:6379/5
+  ACCOUNT_ORIGIN: ${ACCOUNT_PUBLIC_ORIGIN:-https://fsandcube-account.fildah.com}
+  ACCOUNT_CLIENT_ID: ${INDEX_ACCOUNT_CLIENT_ID:-}
+  ACCOUNT_CLIENT_SECRET: ${INDEX_ACCOUNT_CLIENT_SECRET:-}
+  BREVO_API_KEY: ${BREVO_API_KEY:-}
+  PAYSTACK_SECRET_KEY: ${INDEX_PAYSTACK_SECRET_KEY:-}
+  PAYSTACK_PUBLIC_KEY: ${INDEX_PAYSTACK_PUBLIC_KEY:-}
+  MEDIA_ROOT: /app/media
 
 services:
   caddy:
@@ -24,7 +40,7 @@ services:
     ports: !reset []
     volumes:
       - ./Caddyfile.staging:/etc/caddy/Caddyfile:ro
-    depends_on: !override [api, auth-web, fildah-web, index-web, care-web, business-web]
+    depends_on: !override [api, auth-web, fildah-web, care-web, business-web]
     environment:
       FILDAH_HOSTS: ${FILDAH_HOSTS:?Set FILDAH_HOSTS}
       AUTH_HOST: ${AUTH_HOST:?Set AUTH_HOST}
@@ -75,15 +91,18 @@ services:
     networks: !override [default]
     environment:
       <<: *staging-environment
+  # Fildah Index web, from the index repo: public pages render on the server and
+  # read index-api directly. Off until COMPOSE_PROFILES includes index.
   index-web:
+    profiles: [index]
     pull_policy: never
     mem_limit: ${INDEX_WEB_MEMORY_LIMIT:-256m}
     cpus: ${INDEX_WEB_CPU_LIMIT:-0.25}
     networks: !override [default]
+    depends_on: [index-api]
     environment:
       UNDER_CONSTRUCTION: "false"
-      CF_ACCESS_CLIENT_ID: ${CF_ACCESS_CLIENT_ID:-}
-      CF_ACCESS_CLIENT_SECRET: ${CF_ACCESS_CLIENT_SECRET:-}
+      INDEX_API_URL: http://index-api:8000
   postgres:
     mem_limit: ${POSTGRES_MEMORY_LIMIT:-256m}
     cpus: ${POSTGRES_CPU_LIMIT:-0.25}
@@ -196,6 +215,44 @@ services:
     mem_limit: ${STOCK_WEB_MEMORY_LIMIT:-128m}
     cpus: ${STOCK_WEB_CPU_LIMIT:-0.25}
     networks: !override [default]
+  # Fildah Index: its own database on the shared Postgres, behind INDEX_HOST;
+  # signs in through the Account. Off until COMPOSE_PROFILES includes index.
+  index-api:
+    profiles: [index]
+    image: ${INDEX_API_IMAGE:-fildah-staging/index-api:current}
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: ${INDEX_API_MEMORY_LIMIT:-384m}
+    cpus: ${INDEX_API_CPU_LIMIT:-0.25}
+    networks: !override [default]
+    depends_on: [postgres, redis]
+    environment: *index-environment
+    volumes:
+      - index_media:/app/media
+  index-worker:
+    profiles: [index]
+    image: ${INDEX_API_IMAGE:-fildah-staging/index-api:current}
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: ${INDEX_WORKER_MEMORY_LIMIT:-256m}
+    cpus: ${INDEX_WORKER_CPU_LIMIT:-0.25}
+    networks: !override [default]
+    depends_on: [postgres, redis]
+    command: ["celery", "-A", "config", "worker", "--concurrency", "1", "-n", "fildah-index@%h", "-l", "info"]
+    environment: *index-environment
+    volumes:
+      - index_media:/app/media
+  index-beat:
+    profiles: [index]
+    image: ${INDEX_API_IMAGE:-fildah-staging/index-api:current}
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: ${INDEX_BEAT_MEMORY_LIMIT:-128m}
+    cpus: ${INDEX_BEAT_CPU_LIMIT:-0.25}
+    networks: !override [default]
+    depends_on: [redis]
+    command: ["celery", "-A", "config", "beat", "-s", "/tmp/celerybeat-schedule", "-l", "info"]
+    environment: *index-environment
   redis:
     mem_limit: ${REDIS_MEMORY_LIMIT:-256m}
     cpus: ${REDIS_CPU_LIMIT:-0.25}
@@ -219,3 +276,5 @@ volumes:
   account_private:
   # Licences and prescriptions; never served by the web image.
   stock_private:
+  # Listing images, review screenshots and seller documents, served only by index-api.
+  index_media:
