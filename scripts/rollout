@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# Run ON THE VPS only after owner approval, from /srv/fildah/<env>:
+#   scripts/rollout staging|production CONFIG_TAR RELEASE_FILE
+# Validates first, backs up every database and volume, migrates every app,
+# starts the stack and checks it. The other environment must stay unchanged.
+set -euo pipefail
+umask 077
+[[ $# = 3 ]] || { echo 'Usage: rollout staging|production CONFIG_TAR RELEASE_FILE' >&2; exit 2; }
+env_name="$1"
+case "$env_name" in
+  staging) project=staging; other=deploy ;;
+  production) project=deploy; other=staging ;;
+  *) echo 'Environment must be staging or production' >&2; exit 2 ;;
+esac
+home="/srv/fildah/$env_name"
+[[ "$(pwd -P)" = "$home" ]] || { echo "Wrong directory: run from $home" >&2; exit 1; }
+exec 9>.rollout.lock
+flock -n 9 || { echo 'Another rollout is running here' >&2; exit 1; }
+test -f .env && test ! -L .env
+chmod 600 .env
+test -f account-oidc.pem && chmod 600 account-oidc.pem
+bundle="$(realpath "$2")"
+release="$(realpath "$3")"
+export DOCKER_HOST=unix:///var/run/docker.sock
+unset DOCKER_CONTEXT
+compose_env=(env -i PATH="$PATH" HOME="$HOME" DOCKER_HOST="$DOCKER_HOST" ACCOUNT_OIDC_KEY_FILE="$home/account-oidc.pem")
+if [[ -n "${DOCKER_CONFIG:-}" ]]; then compose_env+=(DOCKER_CONFIG="$DOCKER_CONFIG"); fi
+here="$(dirname "${BASH_SOURCE[0]}")"
+# Validate everything BEFORE backup, extraction, compose or loading a release.
+python3 "$here/validate_release.py" "$env_name" "$bundle" "$release" --check-images
+candidate="$(mktemp -d "$home/.candidate-XXXXXXXX")"
+trap 'rm -rf "$candidate"' EXIT
+tar -xf "$bundle" --no-same-owner -C "$candidate"
+candidate_compose=("${compose_env[@]}" docker compose -p "$project" --project-directory "$candidate"
+  -f "$candidate/compose.yml" -f "$candidate/$env_name/compose.$env_name.yml" --env-file "$home/.env" --env-file "$release")
+"${candidate_compose[@]}" config --format json | python3 "$candidate/scripts/assert_config.py" "$env_name"
+
+mkdir -p "/srv/fildah/backups/$env_name"
+backup="$(mktemp -d "/srv/fildah/backups/$env_name/rollout-XXXXXXXX")"
+snapshot_other() {
+  local ids
+  ids="$(docker ps -aq --filter "label=com.docker.compose.project=$other")"
+  if [[ -n "$ids" ]]; then docker inspect $ids --format '{{.Id}} {{.State.Status}} {{.State.StartedAt}}' | sort; fi
+}
+snapshot_other > "$backup/$other.before"
+running() { docker ps -q --filter "label=com.docker.compose.project=$1" --filter "label=com.docker.compose.service=$2"; }
+dump_all() {  # container, user: one custom-format dump per database
+  local container="$1" user="$2" db
+  for db in $(docker exec "$container" psql -U "$user" -d postgres -At -c "SELECT datname FROM pg_database WHERE NOT datistemplate"); do
+    docker exec "$container" pg_dump -U "$user" -d "$db" -Fc > "$backup/$db.dump"
+    test -s "$backup/$db.dump"
+    docker exec -i "$container" pg_restore --list < "$backup/$db.dump" > "$backup/$db.list"
+  done
+}
+# Quiesce writers by label, never through another project's files.
+writers="$(docker ps -q --filter "label=com.docker.compose.project=$project" | while read -r id; do
+  service="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}' "$id")"
+  case "$service" in postgres|redis|caddy|cloudflared|rxchat-postgres|rxchat-redis|rxchat-qdrant) ;; *) echo "$id" ;; esac
+done)"
+if [[ -n "$writers" ]]; then docker stop $writers > /dev/null; fi
+pg="$(running "$project" postgres)"
+if [[ -n "$pg" ]]; then dump_all "$pg" "$(docker exec "$pg" printenv POSTGRES_USER)"; fi
+rx="$(running "$project" rxchat-postgres)"
+# Production's first rollout adopts the standalone RxChat project: dump it, then stop it
+# so two databases never open the same volume. Its containers and volumes are kept.
+if [[ "$env_name" = production && -z "$rx" ]]; then
+  rx="$(running rxchat postgres)"
+  if [[ -n "$rx" ]]; then
+    for service in web api worker beat; do id="$(running rxchat "$service")"; [[ -z "$id" ]] || docker stop "$id" > /dev/null; done
+  fi
+fi
+if [[ -n "$rx" ]]; then dump_all "$rx" rxchat; fi
+if [[ "$env_name" = production ]]; then
+  ids="$(docker ps -q --filter label=com.docker.compose.project=rxchat)"
+  if [[ -n "$ids" ]]; then docker stop $ids > /dev/null; fi
+fi
+# Stop the stores before copying their files; PostgreSQL was dumped above, not copied live.
+stores="$(for service in redis rxchat-redis rxchat-qdrant; do running "$project" "$service"; done)"
+if [[ -n "$stores" ]]; then docker stop $stores > /dev/null; fi
+"${candidate_compose[@]}" config --format json \
+  | python3 -c 'import json,sys; [print(v["name"]) for v in json.load(sys.stdin)["volumes"].values()]' \
+  | while read -r volume; do
+    case "$volume" in *postgres*) continue ;; esac
+    docker volume inspect "$volume" > /dev/null 2>&1 || continue
+    docker run --rm --network none --mount "type=volume,src=$volume,dst=/data,readonly" \
+      --entrypoint tar postgres:16-alpine -C /data -cf - . > "$backup/$volume.tar"
+  done
+cp -p .env "$backup/env"
+# Failure leaves the backup and the quiesced services for investigation; nothing is restored automatically.
+
+tar -xf "$bundle" --no-same-owner
+install -m 600 "$release" .release
+compose=("${compose_env[@]}" docker compose -p "$project" -f compose.yml -f "$env_name/compose.$env_name.yml" --env-file .env --env-file .release)
+"${compose[@]}" config --format json | python3 scripts/assert_config.py "$env_name"
+# Application images were loaded over SSH and are never pulled.
+"${compose[@]}" pull postgres redis caddy rxchat-postgres rxchat-redis rxchat-qdrant
+if [[ "$env_name" = staging ]]; then "${compose[@]}" pull cloudflared; fi
+"${compose[@]}" up -d postgres redis rxchat-postgres rxchat-redis rxchat-qdrant
+for service in postgres rxchat-postgres; do
+  ready=0
+  for attempt in $(seq 1 30); do
+    if "${compose[@]}" exec -T "$service" sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null 2>&1; then ready=1; break; fi
+    sleep 2
+  done
+  [[ "$ready" = 1 ]]
+done
+"${compose[@]}" exec -T postgres sh -s < scripts/refresh-collation
+for db in fildah_account fildah_stock fildah_care fildah_index fildah_console fildah_site; do
+  "${compose[@]}" exec -T postgres sh -c "psql -U \"\$POSTGRES_USER\" -d postgres -tAc \"SELECT 1 FROM pg_database WHERE datname='$db'\" | grep -q 1 || createdb -U \"\$POSTGRES_USER\" $db"
+done
+for api in account-api stock-api care-api rxchat-api index-api console-api site-api; do
+  "${compose[@]}" run --rm --no-deps "$api" python manage.py migrate --noinput
+done
+"${compose[@]}" up -d --remove-orphans
+# Bind-file changes do not recreate containers; reload Caddy with a fresh mount.
+"${compose[@]}" up -d --no-deps --force-recreate caddy
+
+case "$env_name" in staging) host='fsandcube-%s.fildah.com' ;; production) host='%s.fildah.com' ;; esac
+for pair in account-api:account stock-api:stock care-api:care rxchat-api:rxchat index-api:index console-api:console site-api:www; do
+  service="${pair%%:*}"; name="$(printf "$host" "${pair#*:}")"; ready=0
+  for attempt in $(seq 1 30); do
+    if "${compose[@]}" exec -T -e HOST="$name" "$service" python -c 'import os,urllib.request; r=urllib.request.Request("http://127.0.0.1:8000/api/health/",headers={"Host":os.environ["HOST"],"X-Forwarded-Proto":"https"}); urllib.request.urlopen(r,timeout=5).read()' >/dev/null 2>&1; then ready=1; break; fi
+    sleep 2
+  done
+  [[ "$ready" = 1 ]] || { echo "$service did not answer /api/health/" >&2; exit 1; }
+done
+sha() { sed -n "s/^$1_SHA=//p" .release; }
+for pair in account-web:ACCOUNT stock-web:STOCK care-web:CARE rxchat-web:RXCHAT console-web:CONSOLE; do
+  "${compose[@]}" exec -T "${pair%%:*}" wget -qO- http://127.0.0.1/build.txt | grep -Fx "$(sha "${pair#*:}")" > /dev/null
+done
+for pair in index-web:INDEX site-web:FILDAH; do
+  "${compose[@]}" exec -T -e EXPECTED_SHA="$(sha "${pair#*:}")" "${pair%%:*}" node -e 'fetch("http://127.0.0.1:3000/build.txt").then(async r=>{if(!r.ok||(await r.text()).trim()!==process.env.EXPECTED_SHA)process.exit(1)}).catch(()=>process.exit(1))'
+done
+for worker in care-worker rxchat-worker index-worker; do
+  "${compose[@]}" exec -T "$worker" celery -A config inspect ping --timeout 10 > /dev/null
+done
+"${compose[@]}" ps --all --format json > "$backup/status.json"
+"${compose[@]}" config --format json > "$backup/config.json.tmp"
+python3 - "$backup/status.json" "$backup/config.json.tmp" <<'PY'
+import json, pathlib, sys
+text = pathlib.Path(sys.argv[1]).read_text()
+rows = json.loads(text) if text.lstrip().startswith('[') else [json.loads(line) for line in text.splitlines() if line]
+required = set(json.loads(pathlib.Path(sys.argv[2]).read_text())['services'])
+if {r['Service'] for r in rows} != required or any(r['State'] != 'running' or r.get('Health') == 'unhealthy' for r in rows):
+    raise SystemExit('Services missing, unhealthy or stopped')
+PY
+rm -f "$backup/config.json.tmp"
+python3 - "$project" <<'PY'
+import pathlib, subprocess, sys
+values = dict(line.split('=', 1) for line in pathlib.Path('.release').read_text().splitlines())
+images = {'care-beat': 'CARE_WORKER', 'rxchat-beat': 'RXCHAT_WORKER', 'index-worker': 'INDEX_API', 'index-beat': 'INDEX_API'}
+ids = subprocess.check_output(['docker', 'ps', '-q', '--filter', f'label=com.docker.compose.project={sys.argv[1]}'], text=True).split()
+rows = subprocess.check_output(['docker', 'inspect', '--format', '{{.Image}} {{index .Config.Labels "com.docker.compose.service"}}', *ids], text=True).splitlines()
+for row in rows:
+    image, service = row.split()
+    key = images.get(service, service.upper().replace('-', '_')) + '_IMAGE_ID'
+    if key in values and image != values[key]:
+        raise SystemExit('Running image identity mismatch: ' + service)
+PY
+snapshot_other > "$backup/$other.after"
+diff -u "$backup/$other.before" "$backup/$other.after"
+# No image history: remove this environment's dangling images only; never prune others.
+while IFS= read -r image; do
+  docker image rm "$image" >/dev/null 2>&1 || echo 'An old image remains in use; retained.' >&2
+done < <(docker image ls -q --filter "label=com.fildah.environment=$env_name" --filter dangling=true | sort -u)
+echo "Rollout of $env_name complete; backup: $backup. Sign-in and provider checks on every host still required."

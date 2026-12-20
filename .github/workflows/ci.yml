@@ -18,7 +18,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Test deployment authorization and CI gate
+      - name: Test staging and production configuration and release tooling
         run: python3 -m unittest discover -s tests -v
-      - name: Validate local Compose configuration without secrets
-        run: docker compose --env-file /dev/null -f compose.local.yml config --quiet

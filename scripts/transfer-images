@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Run locally after owner approval: stream one environment's release images to
+# the VPS. No image archive or history is kept.
+#   transfer-images staging|production SSH_TARGET CONFIG_TAR RELEASE_FILE
+set -euo pipefail
+[[ $# = 4 ]] || { echo 'Usage: transfer-images staging|production SSH_TARGET CONFIG_TAR RELEASE_FILE' >&2; exit 2; }
+env_name="$1"
+[[ "$env_name" = staging || "$env_name" = production ]] || { echo 'Environment must be staging or production' >&2; exit 2; }
+target="$2"
+[[ "$target" =~ ^[a-zA-Z0-9_.-]+@[a-zA-Z0-9_.-]+$ ]] || { echo 'Invalid SSH target' >&2; exit 2; }
+bundle="$(realpath "$3")"
+release="$(realpath "$4")"
+python3 "$(dirname "${BASH_SOURCE[0]}")/validate_release.py" "$env_name" "$bundle" "$release" --check-images
+mapfile -t images < <(sed -n '/^[A-Z_]*_IMAGE=/s/^[^=]*=//p' "$release")
+[[ ${#images[@]} = 16 ]]
+docker save "${images[@]}" | gzip -1 | ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$target" \
+  "flock -n /srv/fildah/$env_name/.rollout.lock docker load"
