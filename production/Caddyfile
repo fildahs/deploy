@@ -1,0 +1,135 @@
+{
+	email {$CADDY_ACME_EMAIL}
+
+	# Every request reaches Caddy from Cloudflare (orange cloud). Trust the real
+	# client address from CF-Connecting-IP only when it came from a Cloudflare
+	# address. Keep aligned with https://www.cloudflare.com/ips/
+	servers {
+		client_ip_headers Cf-Connecting-Ip
+		trusted_proxies static {$CADDY_TRUSTED_PROXIES:173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32}
+	}
+
+	# Caddy's publicly trusted certificates work with Cloudflare's Full (strict) mode.
+}
+
+# The same security headers on every app.
+(security) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()"
+		Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+		-Server
+		-X-Powered-By
+	}
+}
+
+# Every app's /api/admin/ is for the Console over the private network only.
+(no_admin) {
+	handle /api/admin/* {
+		respond 404
+	}
+}
+
+# /api to an app's API. Answers stream unbuffered; text/event-stream is never compressed.
+(api) {
+	handle /api/* {
+		encode zstd gzip {
+			match {
+				header Content-Type application/json*
+				header Content-Type text/html*
+				header Content-Type text/plain*
+			}
+		}
+		reverse_proxy {args[0]}:8000 {
+			flush_interval -1
+			header_up X-Real-IP {client_ip}
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+		}
+	}
+}
+
+fildah.com {
+	redir https://www.fildah.com{uri} permanent
+}
+
+www.fildah.com {
+	import security
+	import no_admin
+	import api site-api
+	handle {
+		encode zstd gzip
+		reverse_proxy site-web:3000
+	}
+}
+
+# The old sign-in address: everything signs in at the Fildah Account.
+auth.fildah.com {
+	redir https://account.fildah.com{uri} permanent
+}
+
+# Fildah Account; its web serves public avatars from /api/media/.
+account.fildah.com {
+	import security
+	import no_admin
+	handle /api/media/* {
+		reverse_proxy account-web:80
+	}
+	import api account-api
+	handle {
+		encode zstd gzip
+		reverse_proxy account-web:80
+	}
+}
+
+stock.fildah.com {
+	import security
+	import no_admin
+	import api stock-api
+	handle {
+		encode zstd gzip
+		reverse_proxy stock-web:80
+	}
+}
+
+care.fildah.com {
+	import security
+	import no_admin
+	import api care-api
+	handle {
+		encode zstd gzip
+		reverse_proxy care-web:80
+	}
+}
+
+rxchat.fildah.com {
+	import security
+	import no_admin
+	import api rxchat-api
+	handle {
+		encode zstd gzip
+		reverse_proxy rxchat-web:80
+	}
+}
+
+index.fildah.com {
+	import security
+	import no_admin
+	import api index-api
+	handle {
+		encode zstd gzip
+		reverse_proxy index-web:3000
+	}
+}
+
+console.fildah.com {
+	import security
+	import no_admin
+	import api console-api
+	handle {
+		encode zstd gzip
+		reverse_proxy console-web:80
+	}
+}

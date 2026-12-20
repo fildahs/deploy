@@ -1,0 +1,153 @@
+# Production, on top of ../compose.yml, as Compose project `deploy`
+# (scripts/compose-production). Its own hosts and limits; RxChat keeps the
+# volumes of its former `rxchat` project, so chats and uploads stay.
+x-origins: &origins
+  FILDAH_ENVIRONMENT: production
+  ACCOUNT_ORIGIN: https://account.fildah.com
+
+services:
+  caddy:
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./production/Caddyfile:/etc/caddy/Caddyfile:ro
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+    mem_limit: 1g
+    cpus: 1
+
+  account-api:
+    mem_limit: 512m
+    cpus: 0.5
+    environment:
+      <<: *origins
+      ACCOUNT_PUBLIC_ORIGIN: https://account.fildah.com
+      # Service names: the other apps call it inside the network.
+      ALLOWED_HOSTS: account.fildah.com,account-api
+  account-web:
+    mem_limit: 64m
+    cpus: 0.25
+  stock-api:
+    mem_limit: 512m
+    cpus: 0.5
+    environment:
+      <<: *origins
+      STOCK_PUBLIC_ORIGIN: https://stock.fildah.com
+      ALLOWED_HOSTS: stock.fildah.com,stock-api
+  stock-web:
+    mem_limit: 64m
+    cpus: 0.25
+  care-api:
+    mem_limit: 768m
+    cpus: 0.75
+    environment: &care-production
+      <<: *origins
+      CARE_PUBLIC_ORIGIN: https://care.fildah.com
+      ALLOWED_HOSTS: care.fildah.com,care-api
+  care-worker:
+    mem_limit: 512m
+    cpus: 0.5
+    environment: *care-production
+  care-beat:
+    mem_limit: 192m
+    cpus: 0.25
+    environment: *care-production
+  care-web:
+    mem_limit: 64m
+    cpus: 0.25
+
+  rxchat-postgres:
+    mem_limit: 512m
+    cpus: 0.5
+  rxchat-redis:
+    mem_limit: 128m
+    cpus: 0.25
+  rxchat-qdrant:
+    mem_limit: 768m
+    cpus: 0.5
+  rxchat-api:
+    mem_limit: 1024m
+    cpus: 0.75
+    environment: &rxchat-production
+      <<: *origins
+      RXCHAT_PUBLIC_ORIGIN: https://rxchat.fildah.com
+      ALLOWED_HOSTS: rxchat.fildah.com,rxchat-api
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; r=urllib.request.Request('http://127.0.0.1:8000/api/health/',headers={'Host':'rxchat.fildah.com','X-Forwarded-Proto':'https'}); urllib.request.urlopen(r,timeout=5).read()"]
+      interval: 10s
+      timeout: 6s
+      retries: 12
+      start_period: 30s
+  rxchat-worker:
+    mem_limit: 1024m
+    cpus: 0.75
+    environment: *rxchat-production
+  rxchat-beat:
+    mem_limit: 192m
+    cpus: 0.25
+    environment: *rxchat-production
+  rxchat-web:
+    mem_limit: 64m
+    cpus: 0.25
+
+  index-api:
+    mem_limit: 512m
+    cpus: 0.5
+    environment: &index-production
+      <<: *origins
+      INDEX_PUBLIC_ORIGIN: https://index.fildah.com
+      ALLOWED_HOSTS: index.fildah.com,index-api
+  index-worker:
+    mem_limit: 384m
+    cpus: 0.25
+    environment: *index-production
+  index-beat:
+    mem_limit: 128m
+    cpus: 0.25
+    environment: *index-production
+  index-web:
+    mem_limit: 256m
+    cpus: 0.25
+
+  console-api:
+    mem_limit: 384m
+    cpus: 0.25
+    environment:
+      <<: *origins
+      CONSOLE_PUBLIC_ORIGIN: https://console.fildah.com
+      ALLOWED_HOSTS: console.fildah.com
+  console-web:
+    mem_limit: 64m
+    cpus: 0.25
+
+  site-api:
+    mem_limit: 384m
+    cpus: 0.25
+    environment:
+      <<: *origins
+      SITE_PUBLIC_ORIGIN: https://www.fildah.com
+      ALLOWED_HOSTS: www.fildah.com,site-api
+  site-web:
+    mem_limit: 256m
+    cpus: 0.25
+
+secrets:
+  account_oidc_key:
+    file: ${ACCOUNT_OIDC_KEY_FILE:-/srv/fildah/production/account-oidc.pem}
+
+# The former standalone RxChat project's volumes, adopted as they are.
+volumes:
+  rxchat_postgres:
+    name: rxchat_postgres
+    external: true
+  rxchat_redis:
+    name: rxchat_redis
+    external: true
+  rxchat_qdrant:
+    name: rxchat_qdrant
+    external: true
+  rxchat_media:
+    name: rxchat_media
+    external: true

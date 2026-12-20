@@ -1,0 +1,165 @@
+# Staging, on top of ../compose.yml: fsandcube-* hosts behind the Cloudflare
+# tunnel and Access, local images loaded over SSH, no host ports, own volumes.
+x-staging: &staging
+  pull_policy: never
+  cpus: 0.25
+
+x-origins: &origins
+  FILDAH_ENVIRONMENT: staging
+  ACCOUNT_ORIGIN: https://fsandcube-account.fildah.com
+
+services:
+  caddy:
+    mem_limit: 128m
+    cpus: 0.25
+    volumes:
+      - ./staging/Caddyfile.staging:/etc/caddy/Caddyfile:ro
+    environment:
+      CADDY_TRUSTED_PROXIES: ${STAGING_NETWORK_CIDR:?Set STAGING_NETWORK_CIDR}
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.4
+    restart: unless-stopped
+    mem_limit: 128m
+    cpus: 0.25
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on: [caddy]
+  postgres:
+    mem_limit: 384m
+    cpus: 0.5
+  redis:
+    mem_limit: 128m
+    cpus: 0.25
+
+  account-api:
+    <<: *staging
+    mem_limit: 320m
+    environment:
+      <<: *origins
+      ACCOUNT_PUBLIC_ORIGIN: https://fsandcube-account.fildah.com
+      # Service names: the other apps call it inside the network.
+      ALLOWED_HOSTS: fsandcube-account.fildah.com,account-api
+  account-web:
+    <<: *staging
+    mem_limit: 64m
+
+  stock-api:
+    <<: *staging
+    mem_limit: 320m
+    environment:
+      <<: *origins
+      STOCK_PUBLIC_ORIGIN: https://fsandcube-stock.fildah.com
+      ALLOWED_HOSTS: fsandcube-stock.fildah.com,stock-api
+  stock-web:
+    <<: *staging
+    mem_limit: 64m
+
+  care-api:
+    <<: *staging
+    mem_limit: 384m
+    environment:
+      <<: *origins
+      CARE_PUBLIC_ORIGIN: https://fsandcube-care.fildah.com
+      ALLOWED_HOSTS: fsandcube-care.fildah.com,care-api
+      GUNICORN_WORKERS: "1"
+  care-worker:
+    <<: *staging
+    mem_limit: 320m
+    environment:
+      <<: *origins
+      CARE_PUBLIC_ORIGIN: https://fsandcube-care.fildah.com
+      ALLOWED_HOSTS: fsandcube-care.fildah.com,care-api
+  care-beat:
+    <<: *staging
+    mem_limit: 128m
+    environment:
+      <<: *origins
+      CARE_PUBLIC_ORIGIN: https://fsandcube-care.fildah.com
+      ALLOWED_HOSTS: fsandcube-care.fildah.com,care-api
+  care-web:
+    <<: *staging
+    mem_limit: 64m
+
+  rxchat-postgres:
+    mem_limit: 256m
+    cpus: 0.25
+  rxchat-redis:
+    mem_limit: 64m
+    cpus: 0.25
+  rxchat-qdrant:
+    mem_limit: 384m
+    cpus: 0.25
+  rxchat-api:
+    <<: *staging
+    mem_limit: 512m
+    environment: &rxchat-staging
+      <<: *origins
+      RXCHAT_PUBLIC_ORIGIN: https://fsandcube-rxchat.fildah.com
+      ALLOWED_HOSTS: fsandcube-rxchat.fildah.com,rxchat-api
+      GUNICORN_WORKERS: "1"
+  rxchat-worker:
+    <<: *staging
+    mem_limit: 512m
+    environment: *rxchat-staging
+  rxchat-beat:
+    <<: *staging
+    mem_limit: 128m
+    environment: *rxchat-staging
+  rxchat-web:
+    <<: *staging
+    mem_limit: 64m
+
+  index-api:
+    <<: *staging
+    mem_limit: 320m
+    environment: &index-staging
+      <<: *origins
+      INDEX_PUBLIC_ORIGIN: https://fsandcube-index.fildah.com
+      # index-api is also how index-web's server reads public pages.
+      ALLOWED_HOSTS: fsandcube-index.fildah.com,index-api
+  index-worker:
+    <<: *staging
+    mem_limit: 256m
+    environment: *index-staging
+  index-beat:
+    <<: *staging
+    mem_limit: 128m
+    environment: *index-staging
+  index-web:
+    <<: *staging
+    mem_limit: 192m
+
+  console-api:
+    <<: *staging
+    mem_limit: 256m
+    environment:
+      <<: *origins
+      CONSOLE_PUBLIC_ORIGIN: https://fsandcube-console.fildah.com
+      ALLOWED_HOSTS: fsandcube-console.fildah.com
+  console-web:
+    <<: *staging
+    mem_limit: 64m
+
+  site-api:
+    <<: *staging
+    mem_limit: 256m
+    environment:
+      <<: *origins
+      SITE_PUBLIC_ORIGIN: https://fsandcube-www.fildah.com
+      # site-api is how site-web's server and the Console reach it.
+      ALLOWED_HOSTS: fsandcube-www.fildah.com,site-api
+  site-web:
+    <<: *staging
+    mem_limit: 192m
+
+networks:
+  default:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${STAGING_NETWORK_CIDR:?Set STAGING_NETWORK_CIDR}
+
+secrets:
+  account_oidc_key:
+    file: ${ACCOUNT_OIDC_KEY_FILE:-/srv/fildah/staging/account-oidc.pem}

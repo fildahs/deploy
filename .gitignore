@@ -1,17 +1,23 @@
+# Real env files and their local backups (names in env.sample).
 .env
-compose.local.yml
+.env.*
+*.env
+*.env.backup-*
+staging/.env*
+production/.env*
+*.pem
 *.dump
 *.sql
 qdrant-snapshots/
 command*.md
+compose.local.yml
 
 # Python verification artifacts
 __pycache__/
 *.pyc
 
-# Runtime-only staging state (never committed or archived for image builds)
-staging/
+# Runtime-only release state on the VPS (never committed or archived)
 .release*
-staging.release
+*.release
 .rollout.lock
 .candidate-*/
