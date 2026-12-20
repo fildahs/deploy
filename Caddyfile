@@ -40,6 +40,10 @@ fildah.com {
 
 rxchat.fildah.com {
 	encode zstd gzip
+	# RxChat's /api/admin/ is for the Console over the private network only.
+	handle /api/admin/* {
+		respond 404
+	}
 	reverse_proxy rxchat-web:80 {
 		flush_interval -1
 		header_up X-Real-IP {client_ip}

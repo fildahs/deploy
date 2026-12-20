@@ -18,18 +18,28 @@
 	# are compatible with Cloudflare's Full (strict) SSL/TLS mode.
 }
 
+# Every app's /api/admin/ is for the Console over the private network only.
+(no_admin) {
+	handle /api/admin/* {
+		respond 404
+	}
+}
+
 {$FILDAH_HOSTS} {
+	import no_admin
 	encode zstd gzip
 	reverse_proxy fildah-web:3000
 }
 
 {$AUTH_HOST} {
+	import no_admin
 	encode zstd gzip
 	reverse_proxy auth-web:80
 }
 
 # Fildah Index: the web app, with /api to index-api.
 {$INDEX_HOST} {
+	import no_admin
 	encode zstd gzip
 	handle /api/* {
 		reverse_proxy index-api:8000 {
@@ -45,11 +55,13 @@
 }
 
 {$CARE_HOST} {
+	import no_admin
 	encode zstd gzip
 	reverse_proxy care-web:80
 }
 
 {$API_HOST} {
+	import no_admin
 	# Compressing text/event-stream holds chat answers until they finish.
 	encode zstd gzip {
 		match {
@@ -73,24 +85,28 @@
 	}
 }
 
-# Fildah Console: the admin, on its own host. Same API container; Django
-# serves only the Console's pages for this host (config/urls_console.py).
+# Fildah Console: the web app, with /api to console-api, which alone reaches
+# every app's /api/admin/ on the private network. Cloudflare Access stays in front.
 {$CONSOLE_HOST} {
+	import no_admin
 	encode zstd gzip
-	reverse_proxy api:8000 {
-		header_up X-Real-IP {client_ip}
-		header_up X-Forwarded-Proto {scheme}
-		{$STAGING_PROXY_HEADERS}
-		header_up X-Forwarded-Host {host}
+	handle /api/* {
+		reverse_proxy console-api:8000 {
+			header_up X-Real-IP {client_ip}
+			header_up X-Forwarded-Proto {scheme}
+			{$STAGING_PROXY_HEADERS}
+			header_up X-Forwarded-Host {host}
+		}
+	}
+	handle {
+		reverse_proxy console-web:80
 	}
 }
 
-# Fildah Account: the web app, with /api to account-api. Admin endpoints are
-# reached only by the Console over the private network, never through here.
+# Fildah Account: the web app, with /api to account-api.
 {$ACCOUNT_HOST} {
+	import no_admin
 	encode zstd gzip
-	@admin path /api/admin/*
-	respond @admin 404
 	handle /api/media/* {
 		reverse_proxy account-web:80
 	}
@@ -109,6 +125,7 @@
 
 # Fildah Stock: the web app, with /api to stock-api.
 {$STOCK_HOST} {
+	import no_admin
 	encode zstd gzip
 	handle /api/* {
 		reverse_proxy stock-api:8000 {
@@ -124,6 +141,7 @@
 }
 
 {$BUSINESS_HOST} {
+	import no_admin
 	encode zstd gzip
 	reverse_proxy business-web:3000
 }

@@ -146,6 +146,8 @@ class ComposeCompatibilityTests(unittest.TestCase):
         # Reverse the intended website port and redirect before comparing the frozen baseline.
         text = (ROOT / 'Caddyfile').read_text()
         text = text.replace('fildah.com {\n\tredir https://www.fildah.com{uri} permanent\n}\n', '')
+        text = text.replace('\t# RxChat\'s /api/admin/ is for the Console over the private network only.\n'
+                            '\thandle /api/admin/* {\n\t\trespond 404\n\t}\n', '')
         text = text.replace('fildah-web:3000', 'fildah-web:80')
         text = text.replace('{$FILDAH_HOSTS:www.fildah.com}', '{$FILDAH_HOSTS:fildah.com, www.fildah.com}')
         text = text.replace('redir https://{$ACCOUNT_HOST:account.fildah.com}{uri} permanent',
@@ -168,6 +170,22 @@ class ComposeCompatibilityTests(unittest.TestCase):
                  for host in match.get('host', [])}
         self.assertEqual(hosts, {f'fsandcube-{name}.fildah.com' for name in
                                 ('www', 'auth', 'api', 'console', 'care', 'index', 'business', 'account', 'stock')})
+
+    def test_every_staging_host_refuses_admin_paths(self):
+        env = config(ROOT / 'compose.yml', ROOT / 'compose.staging.yml', staging=True)['services']['caddy']['environment']
+        args = ['docker', 'run', '--rm', '--network', 'none',
+                '-v', f'{ROOT / "Caddyfile.staging"}:/etc/caddy/Caddyfile:ro']
+        for key, value in env.items():
+            args.extend(['-e', f'{key}={value}'])
+        data = json.loads(run(*args, 'caddy:2.8-alpine', 'caddy', 'adapt', '--config', '/etc/caddy/Caddyfile'))
+        for server in data['apps']['http']['servers'].values():
+            for route in server.get('routes', []):
+                if not any(match.get('host') for match in route.get('match', [])):
+                    continue
+                # Encoding only wraps the answer; the first route that answers is the 404.
+                steps = [step for step in route['handle'][0]['routes'] if step['handle'][0]['handler'] != 'encode']
+                self.assertEqual(steps[0]['match'], [{'path': ['/api/admin/*']}], route['match'])
+                self.assertEqual(steps[0]['handle'][0]['routes'][0]['handle'][0], {'handler': 'static_response', 'status_code': 404})
 
     def test_production_proxy_starts_without_upstream_containers(self):
         name = 'fildah-proxy-start-' + uuid.uuid4().hex[:10]

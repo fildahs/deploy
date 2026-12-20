@@ -154,3 +154,17 @@ There is no automated image rollback. Database/volume restoration is a separate
 destructive owner-approved operation requiring verified backups and image/schema
 compatibility. The live production layout and product boundary are documented in
 [vps-layout.md](vps-layout.md). Production and staging remain separate projects.
+
+## Fildah Console (profile `console`)
+
+`console-api` and `console-web` run when `COMPOSE_PROFILES` includes
+`console`; `fsandcube-console.fildah.com` then serves the new Console (web,
+with `/api` to `console-api`) behind Cloudflare Access. Before the first start:
+create the `fildah_console` database, register `console` on the staging Account
+(`register_product console --always-code`, `register_service console --scope
+admin.account --scope admin.stock --scope admin.index`) and the Stock and Index
+service clients that check the Console's tokens, put the values in the staging
+env, then `run --rm console-api python manage.py migrate`. Only `console-api`
+reaches each app's `/api/admin/` on the staging network; Caddy answers 404 for
+`/api/admin/*` on every staging host. Care and the new RxChat join when they
+reach staging (`CONSOLE_CARE_ADMIN_URL`, `CONSOLE_RXCHAT_ADMIN_URL`).

@@ -26,6 +26,9 @@ x-index-environment: &index-environment
   ACCOUNT_ORIGIN: ${ACCOUNT_PUBLIC_ORIGIN:-https://fsandcube-account.fildah.com}
   ACCOUNT_CLIENT_ID: ${INDEX_ACCOUNT_CLIENT_ID:-}
   ACCOUNT_CLIENT_SECRET: ${INDEX_ACCOUNT_CLIENT_SECRET:-}
+  ACCOUNT_SERVICE_URL: http://account-api:8000
+  ACCOUNT_SERVICE_CLIENT_ID: ${INDEX_SERVICE_CLIENT_ID:-}
+  ACCOUNT_SERVICE_CLIENT_SECRET: ${INDEX_SERVICE_CLIENT_SECRET:-}
   BREVO_API_KEY: ${BREVO_API_KEY:-}
   PAYSTACK_SECRET_KEY: ${INDEX_PAYSTACK_SECRET_KEY:-}
   PAYSTACK_PUBLIC_KEY: ${INDEX_PAYSTACK_PUBLIC_KEY:-}
@@ -203,6 +206,9 @@ services:
       ACCOUNT_ORIGIN: ${ACCOUNT_PUBLIC_ORIGIN:-https://fsandcube-account.fildah.com}
       ACCOUNT_CLIENT_ID: ${STOCK_ACCOUNT_CLIENT_ID:-}
       ACCOUNT_CLIENT_SECRET: ${STOCK_ACCOUNT_CLIENT_SECRET:-}
+      ACCOUNT_SERVICE_URL: http://account-api:8000
+      ACCOUNT_SERVICE_CLIENT_ID: ${STOCK_SERVICE_CLIENT_ID:-}
+      ACCOUNT_SERVICE_CLIENT_SECRET: ${STOCK_SERVICE_CLIENT_SECRET:-}
       PRIVATE_ROOT: /app/private
     volumes:
       - stock_private:/app/private
@@ -252,6 +258,44 @@ services:
     depends_on: [redis]
     command: ["celery", "-A", "config", "beat", "-s", "/tmp/celerybeat-schedule", "-l", "info"]
     environment: *index-environment
+  # Fildah Console: staff screens over every app's /api/admin/, reached only from
+  # console-api on this network; its own database. Off until COMPOSE_PROFILES includes console.
+  console-api:
+    profiles: [console]
+    image: ${CONSOLE_API_IMAGE:-fildah-staging/console-api:current}
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: ${CONSOLE_API_MEMORY_LIMIT:-256m}
+    cpus: ${CONSOLE_API_CPU_LIMIT:-0.25}
+    networks: !override [default]
+    depends_on: [postgres, redis]
+    environment:
+      DEBUG: "false"
+      SECRET_KEY: ${CONSOLE_SECRET_KEY:?Set CONSOLE_SECRET_KEY}
+      CONSOLE_PUBLIC_ORIGIN: ${CONSOLE_PUBLIC_ORIGIN:-https://fsandcube-console.fildah.com}
+      ALLOWED_HOSTS: ${CONSOLE_ALLOWED_HOSTS:-fsandcube-console.fildah.com}
+      DATABASE_URL: postgres://${POSTGRES_USER:-fildah}:${POSTGRES_PASSWORD}@postgres:5432/${CONSOLE_DB:-fildah_console}
+      REDIS_URL: redis://redis:6379/6
+      ACCOUNT_ORIGIN: ${ACCOUNT_PUBLIC_ORIGIN:-https://fsandcube-account.fildah.com}
+      ACCOUNT_CLIENT_ID: ${CONSOLE_ACCOUNT_CLIENT_ID:-}
+      ACCOUNT_CLIENT_SECRET: ${CONSOLE_ACCOUNT_CLIENT_SECRET:-}
+      ACCOUNT_SERVICE_URL: http://account-api:8000
+      ACCOUNT_SERVICE_CLIENT_ID: ${CONSOLE_SERVICE_CLIENT_ID:-}
+      ACCOUNT_SERVICE_CLIENT_SECRET: ${CONSOLE_SERVICE_CLIENT_SECRET:-}
+      ACCOUNT_ADMIN_URL: http://account-api:8000
+      STOCK_ADMIN_URL: ${CONSOLE_STOCK_ADMIN_URL:-http://stock-api:8000}
+      INDEX_ADMIN_URL: ${CONSOLE_INDEX_ADMIN_URL:-http://index-api:8000}
+      # Care and the new RxChat are not on staging yet: empty means "not set up here".
+      CARE_ADMIN_URL: ${CONSOLE_CARE_ADMIN_URL:-}
+      RXCHAT_ADMIN_URL: ${CONSOLE_RXCHAT_ADMIN_URL:-}
+  console-web:
+    profiles: [console]
+    image: ${CONSOLE_WEB_IMAGE:-fildah-staging/console-web:current}
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: ${CONSOLE_WEB_MEMORY_LIMIT:-128m}
+    cpus: ${CONSOLE_WEB_CPU_LIMIT:-0.25}
+    networks: !override [default]
   redis:
     mem_limit: ${REDIS_MEMORY_LIMIT:-256m}
     cpus: ${REDIS_CPU_LIMIT:-0.25}
