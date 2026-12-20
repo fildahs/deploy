@@ -1,59 +1,53 @@
-# This folder contains the configuration needed to run the Fildah stack (`api`, `fildah-web`, and `care-web`) on your own Virtual Private Server (VPS).
+# Fildah deploy
 
-Source documents and other Django media use the persistent `django_media`
-volume by default. To move media to S3 or Cloudflare R2, copy the
-`MEDIA_STORAGE_BACKEND` and `MEDIA_S3_*` settings from `.env.example` into the
-host-managed `.env`. Never commit the real credentials.
+Compose, Caddy and release tooling for Fildah's two environments on one VPS,
+plus the local Docker stores. Every app is its own repo; this one only runs them.
 
-## CI and deployment approval
+```text
+compose.yml          every service, shared by both environments
+env.sample           every key name, grouped; never values
+staging/             compose.staging.yml, Caddyfile.staging, .env (ignored)
+production/          compose.production.yml, Caddyfile, .env (ignored backup)
+scripts/             release.py, transfer-images, rollout, assert_config.py,
+                     validate_release.py, env-names-diff, compose-production
+docs/                releases, VPS layout, outside services
+tests/               configuration and release-tooling tests
+compose.local.yml    local Postgres and Redis (ignored; the root Makefile runs it)
+```
 
-Staging is verified and built locally: from the workspace root use
-`make staging-plan`, `make staging-gate`, then the owner-approved
-`make staging-build`. Images are loaded locally and streamed to the VPS with
-`docker save | ssh docker load`; rollout is manual over approved
-SSH. Source/deploy CI jobs run only on `main`; staging uses no Actions gate.
-See [the staging runbook](docs/staging.md) for receipts, runtime setup,
-data backups, image-ID verification and direct transfer.
+## Services
 
-When production deployment is ready and approved:
+Seven apps, each with its own address, database and `/api`:
 
-1. Run the source repository's **CI** workflow manually on `main`, enabling
-   **publish_images**. This runs checks first, then builds and publishes
-   images tagged with that exact commit SHA. Leave this option off for checks
-   alone. Staging uses its separate local-build/direct-transfer procedure.
-2. Wait for successful CI on both the application release and the selected
-   deploy-repository `main` commit. If needed, run deploy **CI** manually.
-3. In this repository choose **Actions → Deploy Production → Run workflow**,
-   select `main`, choose one service, enter its full 40-character commit SHA
-   as `image_tag`, and enable **confirm_deploy**. `source_repo` and `commit_sha`
-   may be omitted; the gate derives them from the service and image SHA.
-   For `caddy` or `preflight`, leave all three release fields empty.
+| App | Services | Staging | Production |
+| --- | --- | --- | --- |
+| fildah.com | `site-api`, `site-web` | fsandcube-www | www.fildah.com |
+| Fildah Account | `account-api`, `account-web` | fsandcube-account | account.fildah.com |
+| Fildah Stock | `stock-api`, `stock-web` | fsandcube-stock | stock.fildah.com |
+| Fildah Care | `care-api`, `care-worker`, `care-beat`, `care-web` | fsandcube-care | care.fildah.com |
+| RxChat | `rxchat-api`, `-worker`, `-beat`, `-web`, `-postgres`, `-redis`, `-qdrant` | fsandcube-rxchat | rxchat.fildah.com |
+| Fildah Index | `index-api`, `index-worker`, `index-beat`, `index-web` | fsandcube-index | index.fildah.com |
+| Fildah Console | `console-api`, `console-web` | fsandcube-console | console.fildah.com |
 
-A chat instruction explicitly approving CI, images and deployment authorizes
-the agent to perform those manual steps. Asking for CI alone never authorizes
-image publication or deployment. GitHub's manual confirmation is approval for
-that operation; any configured `production` environment reviewers still apply.
+The apps share one Postgres (a database each: `fildah_account`, `fildah_stock`,
+`fildah_care`, `fildah_index`, `fildah_console`, `fildah_site`) and one Redis
+(a database number each). RxChat keeps its own Postgres, Redis and Qdrant.
+Caddy refuses `/api/admin/` on every host: only `console-api` reaches it,
+inside the network. `auth.fildah.com` redirects to the Account.
 
-The deployment workflow has no push, repository-dispatch or CI-completion
-trigger. Before SSH, it requires manual approval, the `main` branch and a
-successful `CI` workflow for the exact deploy-configuration and application
-commits. Newer failed or unfinished CI blocks an older success. Mutable image
-tags and bulk `all` deployments are rejected; deploy each service by SHA.
+## Env files
 
-Set `DEPLOY_REPO_DISPATCH_TOKEN` in this repository to a token with **Actions:
-read** access to the application repositories and this repository (the name
-is retained for compatibility; deployments no longer dispatch automatically).
-The built-in token can read this repository's CI but cannot normally read
-private application repositories. Missing permissions block deployment.
+`deploy/staging/.env` is the one file for staging **and** local: the root
+Makefile and RxChat's Makefile read it and set their own local addresses.
+`deploy/production/.env` is the local backup of production. Both are ignored;
+on the VPS each lives at `/srv/fildah/<env>/.env` (0600). Check names, never
+values, with `scripts/env-names-diff staging|production`.
 
-Roll out the deploy-repository workflow change to `main` **before** merging
-the application changes, so the production receiver stops accepting old
-automatic dispatches first. Merging requires the owner's approval; this task
-does not itself approve a merge or deployment. Manual workflow controls in
-GitHub require the workflow to exist on the repository's default branch.
+## Releases
 
-## Isolated staging
+Both environments release the same way: gate and build locally, stream the
+images over SSH, run the rollout on the VPS. Transfer and rollout need the
+owner's go each time. See [docs/releases.md](docs/releases.md).
 
-[Staging runbook](docs/staging.md): bootstrap, manual exact-SHA release,
-rollback and separately approved database restore. See [VPS runtime layout](docs/vps-layout.md)
-for the live production/staging folders and the standalone RxChat ingress boundary.
+- [VPS layout](docs/vps-layout.md)
+- [Outside services](docs/outside-services.md): DNS, Google, Turnstile, Paystack, Brevo

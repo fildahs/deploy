@@ -1,65 +1,47 @@
 # VPS runtime layout
 
-The VPS stores deployment configuration and data volumes. API and web source is
-built into images away from the host; no app source checkout is needed at
-runtime. `compose.local.yml` is for development and must not be used on the VPS.
+The VPS keeps configuration and data volumes only. Images are built on the
+owner's machine and loaded over SSH; no app source is checked out on the host,
+and `compose.local.yml` never runs there.
 
 ```text
 /srv/fildah/
-  production/       Compose project `deploy`: compose.yml, Caddyfile, .env (0600)
-                    production-compose and routine deployment scripts
-  staging/          Compose project `staging`: compose.yml, staging override,
-                    Caddyfile.staging, .env (0600), .release and rollout scripts
+  staging/          Compose project `staging`: compose.yml, staging/compose.staging.yml,
+                    staging/Caddyfile.staging, scripts/,
+                    .env and account-oidc.pem (0600), .release
+  production/       Compose project `deploy`: compose.yml, production/compose.production.yml,
+                    production/Caddyfile, scripts/,
+                    .env and account-oidc.pem (0600), .release
   backups/
-    production/     dated production configuration/data backups
-    staging/        dated staging rollout backups
-    fresh-20261027…/ owner-authorized verified full backup and private cleanup record
-  archive/
-    reference-documents/ preserved source/reference documents
-/srv/rxchat-open/   Compose project `rxchat`, its own .env (0600) and backup
+    staging/        rollout-* (database dumps, volume copies, .env)
+    production/     rollout-* and dated configuration backups
+/srv/rxchat-open/   the former standalone RxChat project; stopped by the first
+                    production rollout, kept until retired by hand
 ```
 
-The Compose project names remain `deploy`, `staging` and `rxchat`. This keeps
-existing named-volume identities stable. Each project reads only its own
-host-managed `.env`. Never commit, display, or copy those files into images.
-Staging is not layered with production configuration.
+Each project reads only its own `.env`. Never commit, display or copy them
+into an image. The project names `deploy` and `staging` keep the existing
+named volumes (`deploy_postgres_data`, `staging_postgres_data`, …).
 
-## Production and RxChat boundary
+## RxChat
 
-Fildah production has ten services. The former HealthScout frontend and stopped
-Fildah RxChat frontend are removed. The retired Fildah RxChat and HealthScout
-origin settings/defaults are absent from the running API source and production
-environment; the API does not return CORS approval for either origin. The old
-`/chat/` API route returns 404.
+RxChat runs inside each environment's project as `rxchat-*`, with its own
+Postgres, Redis and Qdrant. Production adopts the volumes of the former
+`rxchat` project as they are (external `rxchat_postgres`, `rxchat_redis`,
+`rxchat_qdrant`, `rxchat_media`), so chats and uploads stay. The old
+`deploy_default` network link and `rxchat-api-1` address are gone: like every
+app, Caddy sends `/api` to `rxchat-api` and the rest to `rxchat-web`.
 
-Standalone RxChat remains a separate seven-service Compose project at
-`/srv/rxchat-open`. Its web container joins `deploy_default` with alias
-`rxchat-web` so the existing Fildah Caddy can serve `rxchat.fildah.com`; the
-RxChat API is addressed by its unique container name `rxchat-api-1`. No
-production API, scheduler or configuration file is loaded from the RxChat
-folder. This is the intentional public-ingress link between the products.
+## Retired
 
-All reviewed old RxChat user data and HealthScout rows/media/cache were removed
-from Fildah while account records, shared KEEP tables and the public Index
-corpus were preserved. The current API migration history may retain empty
-HealthScout tables temporarily; the existing Index migration removes them when
-that release is applied. No manual follow-up cleanup is required.
+The old api (`api`, `worker`, `attachment-worker`, `billing-beat`,
+`embeddings`) and the auth-web, business-web, old care-web and fildah-web
+services are not in either project. A rollout removes their containers; their
+volumes (`deploy_django_media`, the api's `fildah` database) stay until the
+api is retired.
 
 ## Operations and backups
 
-The production workflow uses `/srv/fildah/production` and writes snapshots under
-`/srv/fildah/backups/production`. Staging rollout snapshots go under
-`/srv/fildah/backups/staging`. The one-time cleanup removed directories whose
-contents predated 2026-10-27 in Africa/Lagos; backups dated 2026-10-27 and later
-remain. There is no automatic backup deletion or global Docker prune.
-
-Production, staging and the six non-web standalone RxChat containers retained
-their IDs and named volumes during cleanup. Production now runs with its own
-scheduler configuration. The staging containers were left unchanged. The
-verified full backup and private operational evidence are under
-`backups/fresh-20261027…/`; keep permissions restricted and never publish its
-environment or Docker-inspection snapshots.
-
-Use the repository's release workflow and the exact-CI gates for future changes.
-Do not recreate compatibility paths under `/srv/fildah/deploy` or the retired
-legacy scheduler/proxy overrides.
+Rollouts write under `/srv/fildah/backups/<env>/`. There is no automatic
+backup deletion and no global Docker prune: a rollout removes only its own
+environment's untagged images. Restoring data is a separate, owner-approved step.
