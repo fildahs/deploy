@@ -42,7 +42,7 @@ services:
     ports: !reset []
     volumes:
       - ./Caddyfile.staging:/etc/caddy/Caddyfile:ro
-    depends_on: !override [api, auth-web, fildah-web, care-web, business-web]
+    depends_on: !override [api, auth-web, care-web, business-web]
     environment:
       FILDAH_HOSTS: ${FILDAH_HOSTS:?Set FILDAH_HOSTS}
       AUTH_HOST: ${AUTH_HOST:?Set AUTH_HOST}
@@ -125,13 +125,10 @@ services:
     mem_limit: ${AUTH_WEB_MEMORY_LIMIT:-256m}
     cpus: ${AUTH_WEB_CPU_LIMIT:-0.25}
     networks: !override [default]
+  # fildah-web-1: the old fildah-web never starts on staging; site-web below serves fildah.com.
   fildah-web:
-    environment:
-      CF_ACCESS_CLIENT_ID: ${CF_ACCESS_CLIENT_ID:-}
-      CF_ACCESS_CLIENT_SECRET: ${CF_ACCESS_CLIENT_SECRET:-}
+    profiles: [retired]
     pull_policy: never
-    mem_limit: ${FILDAH_WEB_MEMORY_LIMIT:-256m}
-    cpus: ${FILDAH_WEB_CPU_LIMIT:-0.25}
     networks: !override [default]
   care-web:
     pull_policy: never
@@ -258,6 +255,47 @@ services:
     depends_on: [redis]
     command: ["celery", "-A", "config", "beat", "-s", "/tmp/celerybeat-schedule", "-l", "info"]
     environment: *index-environment
+  # fildah.com: the site's content API on its own database, and its web, which
+  # reads site-api and the Account's prices inside the network. Off until
+  # COMPOSE_PROFILES includes site.
+  site-api:
+    profiles: [site]
+    image: ${SITE_API_IMAGE:-fildah-staging/site-api:current}
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: ${SITE_API_MEMORY_LIMIT:-256m}
+    cpus: ${SITE_API_CPU_LIMIT:-0.25}
+    networks: !override [default]
+    depends_on: [postgres, redis]
+    environment:
+      DEBUG: "false"
+      FILDAH_ENVIRONMENT: staging
+      SECRET_KEY: ${SITE_SECRET_KEY:?Set SITE_SECRET_KEY}
+      SITE_PUBLIC_ORIGIN: ${SITE_PUBLIC_ORIGIN:-https://fsandcube-www.fildah.com}
+      # site-api is how site-web's server and the Console reach it.
+      ALLOWED_HOSTS: ${SITE_ALLOWED_HOSTS:-fsandcube-www.fildah.com,site-api}
+      DATABASE_URL: postgres://${POSTGRES_USER:-fildah}:${POSTGRES_PASSWORD}@postgres:5432/${SITE_DB:-fildah_site}
+      REDIS_URL: redis://redis:6379/7
+      ACCOUNT_ORIGIN: ${ACCOUNT_PUBLIC_ORIGIN:-https://fsandcube-account.fildah.com}
+      ACCOUNT_SERVICE_URL: http://account-api:8000
+      ACCOUNT_SERVICE_CLIENT_ID: ${SITE_SERVICE_CLIENT_ID:-}
+      ACCOUNT_SERVICE_CLIENT_SECRET: ${SITE_SERVICE_CLIENT_SECRET:-}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      MEDIA_ROOT: /app/media
+    volumes:
+      - site_media:/app/media
+  site-web:
+    profiles: [site]
+    image: ${SITE_WEB_IMAGE:-fildah-staging/site-web:current}
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: ${SITE_WEB_MEMORY_LIMIT:-256m}
+    cpus: ${SITE_WEB_CPU_LIMIT:-0.25}
+    networks: !override [default]
+    depends_on: [site-api]
+    environment:
+      SITE_API_URL: http://site-api:8000
+      ACCOUNT_API_URL: http://account-api:8000
   # Fildah Console: staff screens over every app's /api/admin/, reached only from
   # console-api on this network; its own database. Off until COMPOSE_PROFILES includes console.
   console-api:
@@ -285,6 +323,7 @@ services:
       ACCOUNT_ADMIN_URL: http://account-api:8000
       STOCK_ADMIN_URL: ${CONSOLE_STOCK_ADMIN_URL:-http://stock-api:8000}
       INDEX_ADMIN_URL: ${CONSOLE_INDEX_ADMIN_URL:-http://index-api:8000}
+      WEBSITE_ADMIN_URL: ${CONSOLE_WEBSITE_ADMIN_URL:-http://site-api:8000}
       # Care and the new RxChat are not on staging yet: empty means "not set up here".
       CARE_ADMIN_URL: ${CONSOLE_CARE_ADMIN_URL:-}
       RXCHAT_ADMIN_URL: ${CONSOLE_RXCHAT_ADMIN_URL:-}
@@ -314,6 +353,7 @@ secrets:
     file: ${ACCOUNT_OIDC_KEY_FILE:-/srv/fildah/staging/account-oidc.pem}
 
 volumes:
+  site_media:
   account_media:
   # Professional licences; never served by the web image.
   account_private:

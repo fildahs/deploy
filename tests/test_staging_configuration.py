@@ -84,8 +84,8 @@ class ComposeCompatibilityTests(unittest.TestCase):
             'CF_ACCESS_CLIENT_SECRET': 'synthetic-access-secret',
         }):
             data = config(ROOT / 'compose.yml', ROOT / 'compose.staging.yml', staging=True)
-        # index-web reads index-api inside the network, without Access.
-        for name in ('fildah-web', 'business-web'):
+        # index-web and site-web read their APIs inside the network, without Access.
+        for name in ('business-web',):
             with self.subTest(service=name):
                 environment = data['services'][name]['environment']
                 self.assertEqual(environment['CF_ACCESS_CLIENT_ID'], 'synthetic-access-id')
@@ -123,6 +123,19 @@ class ComposeCompatibilityTests(unittest.TestCase):
         with mock.patch.dict(SAFE_ENV, {'COMPOSE_PROFILES': 'care,business,account'}):
             plain = config(ROOT / 'compose.yml', ROOT / 'compose.staging.yml', staging=True)['services']
         self.assertFalse({'index-api', 'index-worker', 'index-beat', 'index-web'} & set(plain))
+
+    def test_site_runs_on_its_own_profile_and_replaces_fildah_web(self):
+        with mock.patch.dict(SAFE_ENV, {'COMPOSE_PROFILES': 'care,business,account,site', 'SITE_SECRET_KEY': 'synthetic'}):
+            data = config(ROOT / 'compose.yml', ROOT / 'compose.staging.yml', staging=True)
+        services = data['services']
+        self.assertNotIn('fildah-web', services)
+        self.assertEqual(services['site-web']['environment']['SITE_API_URL'], 'http://site-api:8000')
+        self.assertEqual(services['site-api']['environment']['FILDAH_ENVIRONMENT'], 'staging')
+        media = next(mount['source'] for mount in services['site-api']['volumes'] if mount['target'] == '/app/media')
+        self.assertNotIn(media, [mount['source'] for mount in services['site-web'].get('volumes', [])])
+        with mock.patch.dict(SAFE_ENV, {'COMPOSE_PROFILES': 'care,business,account'}):
+            plain = config(ROOT / 'compose.yml', ROOT / 'compose.staging.yml', staging=True)['services']
+        self.assertFalse({'site-api', 'site-web', 'fildah-web'} & set(plain))
 
     def test_caddy_production_changes_only_redirect_and_website_port(self):
         def adapt(file):
