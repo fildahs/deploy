@@ -131,6 +131,8 @@ def compose_env():
 
 def compose(*args, capture=False):
     if args and args[0] == 'up' and 'qdrant' in args:
+        if not compose_env().get('QDRANT_API_KEY'):
+            raise RuntimeError('QDRANT_API_KEY is required when starting Qdrant.')
         volume = 'rxchat-local_rxchat_qdrant'
         owners = subprocess.check_output(['docker', 'ps', '--filter', f'volume={volume}', '--format', '{{.Names}}'], text=True).split()
         if set(owners) - {'fildah-local-qdrant'}:

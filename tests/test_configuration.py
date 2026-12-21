@@ -65,6 +65,14 @@ APPS = ('www', 'account', 'stock', 'care', 'rxchat', 'index', 'console')
 
 
 class ComposeTests(unittest.TestCase):
+    def test_local_config_has_no_optional_qdrant_credential_requirement(self):
+        data = json.loads(run('docker', 'compose', '-p', 'fildah-local', '-f', str(ROOT / 'compose.local.yml'),
+                              '--env-file', '/dev/null', 'config', '--format', 'json',
+                              env={**SAFE_ENV, 'POSTGRES_PASSWORD': 'synthetic-only'}))
+        self.assertEqual(set(data['services']), {'postgres', 'redis', 'qdrant'})
+        self.assertFalse(data['services']['qdrant']['environment']['QDRANT__SERVICE__API_KEY'])
+        self.assertTrue(all(s['container_name'] == f'fildah-local-{name}' for name,s in data['services'].items()))
+
     def test_each_environment_passes_its_own_checks(self):
         for env in PROJECT:
             with self.subTest(env=env):

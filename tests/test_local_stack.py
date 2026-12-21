@@ -38,6 +38,16 @@ class RequirementsTests(unittest.TestCase):
             self.assertEqual(services.count('account-api'), 1)
             self.assertEqual(stack.requirements(order), stack.requirements(order+order))
 
+    def test_qdrant_key_is_required_only_when_qdrant_is_requested(self):
+        with patch.object(stack, 'compose_env', return_value={}), \
+             patch.object(stack.subprocess, 'run') as run:
+            stack.compose('up', '-d', 'postgres', 'redis')
+            run.assert_called_once()
+            run.reset_mock()
+            with self.assertRaisesRegex(RuntimeError, 'QDRANT_API_KEY'):
+                stack.compose('up', '-d', 'qdrant')
+            run.assert_not_called()
+
     def test_failed_spawn_without_process_identity_is_not_alive(self):
         self.assertFalse(stack.alive({'pid': 999999999, 'start': None}))
 
