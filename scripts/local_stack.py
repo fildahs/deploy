@@ -301,6 +301,10 @@ def change(state, command):
         save(state)
         raise
     print('Requested: ' + (', '.join(state['requests']) or '(none)'))
+    if action == 'up':
+        others = sorted(set(state['requests']) - {target, 'account', 'infra'} - (set(APPS) if target == 'all' else set()))
+        if others:
+            print(f"Still running from before: {', '.join(others)}. Stop with make down-<app>, or make down-all first.")
 
 
 def main(argv=None):
