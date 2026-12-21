@@ -10,6 +10,7 @@ x-origins: &origins
 
 services:
   caddy:
+    container_name: fildah-staging-caddy
     mem_limit: 128m
     cpus: 0.25
     volumes:
@@ -17,6 +18,7 @@ services:
     environment:
       CADDY_TRUSTED_PROXIES: ${STAGING_NETWORK_CIDR:?Set STAGING_NETWORK_CIDR}
   cloudflared:
+    container_name: fildah-staging-cloudflared
     image: cloudflare/cloudflared:2026.10.4
     restart: unless-stopped
     mem_limit: 128m
@@ -26,13 +28,16 @@ services:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN}
     depends_on: [caddy]
   postgres:
+    container_name: fildah-staging-postgres
     mem_limit: 384m
     cpus: 0.5
   redis:
+    container_name: fildah-staging-redis
     mem_limit: 128m
     cpus: 0.25
 
   account-api:
+    container_name: fildah-staging-account-api
     <<: *staging
     mem_limit: 320m
     environment:
@@ -41,10 +46,12 @@ services:
       # Service names: the other apps call it inside the network.
       ALLOWED_HOSTS: fsandcube-account.fildah.com,account-api
   account-web:
+    container_name: fildah-staging-account-web
     <<: *staging
     mem_limit: 64m
 
   stock-api:
+    container_name: fildah-staging-stock-api
     <<: *staging
     mem_limit: 320m
     environment:
@@ -52,10 +59,12 @@ services:
       STOCK_PUBLIC_ORIGIN: https://fsandcube-stock.fildah.com
       ALLOWED_HOSTS: fsandcube-stock.fildah.com,stock-api
   stock-web:
+    container_name: fildah-staging-stock-web
     <<: *staging
     mem_limit: 64m
 
   care-api:
+    container_name: fildah-staging-care-api
     <<: *staging
     mem_limit: 384m
     environment:
@@ -64,6 +73,7 @@ services:
       ALLOWED_HOSTS: fsandcube-care.fildah.com,care-api
       GUNICORN_WORKERS: "1"
   care-worker:
+    container_name: fildah-staging-care-worker
     <<: *staging
     mem_limit: 320m
     environment:
@@ -71,6 +81,7 @@ services:
       CARE_PUBLIC_ORIGIN: https://fsandcube-care.fildah.com
       ALLOWED_HOSTS: fsandcube-care.fildah.com,care-api
   care-beat:
+    container_name: fildah-staging-care-beat
     <<: *staging
     mem_limit: 128m
     environment:
@@ -78,19 +89,16 @@ services:
       CARE_PUBLIC_ORIGIN: https://fsandcube-care.fildah.com
       ALLOWED_HOSTS: fsandcube-care.fildah.com,care-api
   care-web:
+    container_name: fildah-staging-care-web
     <<: *staging
     mem_limit: 64m
 
-  rxchat-postgres:
-    mem_limit: 256m
-    cpus: 0.25
-  rxchat-redis:
-    mem_limit: 64m
-    cpus: 0.25
   rxchat-qdrant:
+    container_name: fildah-staging-rxchat-qdrant
     mem_limit: 384m
     cpus: 0.25
   rxchat-api:
+    container_name: fildah-staging-rxchat-api
     <<: *staging
     mem_limit: 512m
     environment: &rxchat-staging
@@ -99,18 +107,22 @@ services:
       ALLOWED_HOSTS: fsandcube-rxchat.fildah.com,rxchat-api
       GUNICORN_WORKERS: "1"
   rxchat-worker:
+    container_name: fildah-staging-rxchat-worker
     <<: *staging
     mem_limit: 512m
     environment: *rxchat-staging
   rxchat-beat:
+    container_name: fildah-staging-rxchat-beat
     <<: *staging
     mem_limit: 128m
     environment: *rxchat-staging
   rxchat-web:
+    container_name: fildah-staging-rxchat-web
     <<: *staging
     mem_limit: 64m
 
   index-api:
+    container_name: fildah-staging-index-api
     <<: *staging
     mem_limit: 320m
     environment: &index-staging
@@ -119,18 +131,22 @@ services:
       # index-api is also how index-web's server reads public pages.
       ALLOWED_HOSTS: fsandcube-index.fildah.com,index-api
   index-worker:
+    container_name: fildah-staging-index-worker
     <<: *staging
     mem_limit: 256m
     environment: *index-staging
   index-beat:
+    container_name: fildah-staging-index-beat
     <<: *staging
     mem_limit: 128m
     environment: *index-staging
   index-web:
+    container_name: fildah-staging-index-web
     <<: *staging
     mem_limit: 192m
 
   console-api:
+    container_name: fildah-staging-console-api
     <<: *staging
     mem_limit: 256m
     environment:
@@ -138,10 +154,12 @@ services:
       CONSOLE_PUBLIC_ORIGIN: https://fsandcube-console.fildah.com
       ALLOWED_HOSTS: fsandcube-console.fildah.com
   console-web:
+    container_name: fildah-staging-console-web
     <<: *staging
     mem_limit: 64m
 
   site-api:
+    container_name: fildah-staging-site-api
     <<: *staging
     mem_limit: 256m
     environment:
@@ -150,6 +168,7 @@ services:
       # site-api is how site-web's server and the Console reach it.
       ALLOWED_HOSTS: fsandcube-www.fildah.com,site-api
   site-web:
+    container_name: fildah-staging-site-web
     <<: *staging
     mem_limit: 192m
 

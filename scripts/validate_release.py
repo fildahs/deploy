@@ -22,7 +22,7 @@ IMAGES = {
     'CONSOLE_API_IMAGE': ('console-api', 'CONSOLE'), 'CONSOLE_WEB_IMAGE': ('console-web', 'CONSOLE'),
     'SITE_API_IMAGE': ('site-api', 'FILDAH'), 'SITE_WEB_IMAGE': ('site-web', 'FILDAH'),
 }
-SCRIPTS = {'scripts/assert_config.py', 'scripts/rollout', 'scripts/validate_release.py', 'scripts/refresh-collation'}
+SCRIPTS = {'scripts/assert_config.py', 'scripts/rollout', 'scripts/validate_release.py', 'scripts/refresh-collation', 'scripts/transfer_stores.py', 'scripts/transfer_redis.py'}
 
 
 def required_files(env):

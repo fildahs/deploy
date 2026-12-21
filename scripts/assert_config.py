@@ -9,11 +9,11 @@ PROJECT = {'staging': 'staging', 'production': 'deploy'}
 APPS = {'account-api', 'account-web', 'stock-api', 'stock-web', 'care-api', 'care-worker', 'care-beat', 'care-web',
         'rxchat-api', 'rxchat-worker', 'rxchat-beat', 'rxchat-web', 'index-api', 'index-worker', 'index-beat',
         'index-web', 'console-api', 'console-web', 'site-api', 'site-web'}
-STORES = {'caddy', 'postgres', 'redis', 'rxchat-postgres', 'rxchat-redis', 'rxchat-qdrant'}
+STORES = {'caddy', 'postgres', 'redis', 'rxchat-qdrant'}
 SERVICES = {'staging': APPS | STORES | {'cloudflared'}, 'production': APPS | STORES}
 CADDYFILE = {'staging': '/staging/Caddyfile.staging', 'production': '/production/Caddyfile'}
 # RxChat's former standalone volumes, adopted by production as they are.
-ADOPTED = {'rxchat_postgres', 'rxchat_redis', 'rxchat_qdrant', 'rxchat_media'}
+ADOPTED = {'rxchat_qdrant', 'rxchat_media'}
 
 
 def host_ok(env, host):
@@ -27,6 +27,7 @@ def assert_config(config, env):
     services = config['services']
     assert set(services) == SERVICES[env], 'Unexpected or missing services'
     for name, service in services.items():
+        assert service.get('container_name') == f'fildah-{env}-{name}', f'{name}: environment-qualified name required'
         if name in APPS:
             assert service['image'].startswith(f'fildah-{env}/') and service['image'].endswith(':current'), f'{name}: local {env} image required'
             assert service.get('pull_policy') == 'never' or env == 'production', f'{name}: application image pulls forbidden'
@@ -46,6 +47,13 @@ def assert_config(config, env):
             hosts = environment['ALLOWED_HOSTS'].split(',')
             assert all(host_ok(env, host) for host in hosts), f'{name}: host outside {env}'
             assert environment.get('FILDAH_ENVIRONMENT') == env, f'{name}: wrong environment'
+    namespaces = {'rxchat': 1, 'account': 2, 'stock': 3, 'care': 4, 'index': 5, 'console': 6, 'site': 7}
+    for name, service in services.items():
+        prefix = name.split('-')[0]
+        if prefix in namespaces and name in APPS and not name.endswith('-web'):
+            environment = service['environment']
+            assert environment['DATABASE_URL'].endswith(f'@postgres:5432/fildah_{prefix}'), f'{name}: own database on shared Postgres required'
+            assert environment['REDIS_URL'] == f'redis://redis:6379/{namespaces[prefix]}', f'{name}: own Redis namespace required'
     for volume in config.get('volumes', {}).values():
         if env == 'production' and volume['name'] in ADOPTED:
             assert volume.get('external'), 'Adopted RxChat volumes must stay external'

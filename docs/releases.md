@@ -58,16 +58,20 @@ The rollout:
 1. Validates the bundle, release and loaded images, then checks the expanded
    config (`assert_config.py`: project, services, local images, limits, hosts
    of this environment only, own volumes and networks) without printing it.
-2. Stops the app services, dumps every database on both Postgres servers
-   (custom format, each listed back) and copies every other volume into
+2. Stops app services and schedulers, dumps every database on the shared and
+   any legacy RxChat PostgreSQL server (source-prefixed custom-format dumps, listed back) and copies every other volume into
    `/srv/fildah/backups/<env>/rollout-*`, with the `.env`.
 3. Installs the config, pulls only public images (Postgres, Redis, Qdrant,
-   Caddy, cloudflared), creates any missing app database, migrates all seven
-   APIs, starts everything and removes orphans (retired services; their
-   volumes stay).
+   Caddy, cloudflared), creates missing app databases, restores RxChat into shared PostgreSQL and
+   Redis with content/sequence/extension and key/TTL checks, then migrates all seven
+   APIs and starts everything. Nonempty transfer destinations are refused.
+   Unacknowledged Celery work blocks cutover. Retained stopped legacy stores
+   without a completed-consolidation marker block fresh initialization.
 4. Checks each API's `/api/health/` on its host, each web's `/build.txt`
    against the release, the three Celery workers, that every service runs, and
-   that each container runs the released image ID.
+   that each container runs the released image ID. After these checks, stops
+   duplicate stores and records `.stores-consolidated`; source containers and
+   volumes remain recoverable. Retired app containers are removed without volumes.
 5. Fails if any container of the other environment changed.
 
 A failure leaves the backup and stopped services for investigation; nothing is
@@ -106,13 +110,55 @@ cd /srv/fildah/production && scripts/compose-production ps
    `deploy/production/.env` (never displayed), merge by name
    (`scripts/env-names-diff production`), drop names nothing reads, keep the
    old copies in `/srv/fildah/backups/production/`.
-2. The rollout adopts RxChat: it dumps the standalone `rxchat` project's
-   database, stops that project, and starts `rxchat-*` on its existing volumes
-   (`rxchat_postgres`, `rxchat_redis`, `rxchat_qdrant`, `rxchat_media`). The old
-   project's containers and `/srv/rxchat-open` stay until retired by hand.
+2. The rollout transfers RxChat from its standalone `rxchat` project (or existing
+   environment `rxchat-postgres`/`rxchat-redis`) into shared `fildah_rxchat` and Redis
+   DB 1. Quiesce schedulers and app writers first. Workers get a graceful stop;
+   unacknowledged jobs must be reconciled before proceeding. Back up first; restore
+   with destination ownership and compatible extensions; verify content, sequences,
+   extensions, Redis values and TTLs before schema migrations. Production retains
+   external `rxchat_qdrant` and `rxchat_media`; never mount Qdrant from two writers.
+   The old PostgreSQL/Redis containers and volumes remain for recovery.
 3. Before RxChat's `chat/0006_drop_care` runs, keep a verified live backup
-   (the rollout's dump is that backup; check its `.list`).
+   (the rollout's source-prefixed dump and verified restore receipt provide evidence).
 4. Seed the Account with RxChat users (`seed_from_rxchat`, see the Account's
    seeding plan) and register RxChat's production client; RxChat then signs in
    through the Account. Delete RxChat's own Google client afterwards.
 5. The old api's `fildah` database stays on Postgres, unread, until api is retired.
+
+
+## Shared-store cutover and rollback checkpoints
+
+This is part of each existing rollout, not a separate release. Batch 10 must review
+final sources, capacity, exact volume paths and the full sequence before execution.
+All containers use `fildah-<staging|production>-<service>` names; internal service
+DNS and shared store volume names stay stable. Normal app commands contain no
+legacy-store transfer logic.
+
+- Before quiescence: validation failure leaves running apps unchanged. Fix the
+  candidate and repeat validation; never weaken isolation checks.
+- After quiescence/backup, before transfer: retained source stores are authoritative.
+  Restore saved config/release/env, then restart the old writers and schedulers.
+  The other environment must remain unchanged.
+- Transfer or verification failure: keep apps stopped, preserve partial destination,
+  dumps, Redis snapshot, media/Qdrant tar archives and source containers. Do not
+  overwrite a database/namespace to retry. Inspect receipts, reconcile unacknowledged
+  work, and restore to a fresh recovery database/namespace if necessary. Source role
+  ownership is deliberately replaced with the existing shared database role; missing
+  extensions or pg_restore errors refuse cutover.
+- Migration failure: stop all new writers, snapshot the failed destination, and
+  restore the pre-migration dump into a separate recovery database. Apply saved
+  routing/config only after verifying recovery. Never run reverse migrations or
+  reset/drop an existing database automatically.
+- Health/login/chat failure before new writes: switch back to the retained sources
+  with saved config and old images; preserve the failed destination for diagnosis.
+- After new writes: a source restart would lose those writes. Quiesce again and
+  snapshot/reconcile both sides before choosing a recovery destination. Copy relevant
+  Redis queues/session state with TTLs, resolve unacked work and avoid duplicate
+  schedulers. Do not flush shared Redis or stop a store used by another app.
+
+Verify actual login, chat, media and connected product health after API/image checks;
+health endpoints alone do not establish clinical or product correctness. Those
+manual checks are a release hold point, and duplicate stores/volumes stay recoverable.
+Only after owner acceptance may old configuration directories or source data be
+retired destructively. Store transfer helpers and private receipts are retained for
+investigation; there is no automatic destructive rollback or backup deletion.

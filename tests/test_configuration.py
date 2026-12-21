@@ -72,7 +72,7 @@ class ComposeTests(unittest.TestCase):
 
     def test_staging_check_refuses_ports_foreign_networks_images_pulls_and_hosts(self):
         data = config('staging')
-        for key, changed in [('ports', ['80:80']), ('networks', {'foreign-network': None}), ('mem_limit', 0),
+        for key, changed in [('container_name', 'foreign-account'), ('ports', ['80:80']), ('networks', {'foreign-network': None}), ('mem_limit', 0),
                              ('pull_policy', 'always'), ('image', 'fildah-production/account-api:current')]:
             bad = copy.deepcopy(data)
             bad['services']['account-api'][key] = changed
@@ -93,10 +93,10 @@ class ComposeTests(unittest.TestCase):
         for name in ('deploy_postgres_data', 'deploy_redis_data', 'deploy_caddy_data', 'deploy_caddy_config'):
             self.assertIn(name, volumes)
             self.assertFalse(volumes[name])
-        for name in ('rxchat_postgres', 'rxchat_redis', 'rxchat_qdrant', 'rxchat_media'):
+        for name in ('rxchat_qdrant', 'rxchat_media'):
             self.assertTrue(volumes[name], name)
         bad = config('production')
-        bad['volumes']['rxchat_postgres']['external'] = False
+        bad['volumes']['rxchat_qdrant']['external'] = False
         with self.assertRaises(AssertionError):
             assert_config(bad, 'production')
 
@@ -145,10 +145,10 @@ class ComposeTests(unittest.TestCase):
                 if name != 'account-api':
                     self.assertFalse((service.get('environment') or {}).get('PAYSTACK_SECRET_KEY'), (env, name))
 
-    def test_rxchat_keeps_its_own_stores(self):
+    def test_rxchat_uses_shared_stores_with_its_own_namespaces(self):
         environment = config('production')['services']['rxchat-api']['environment']
-        self.assertIn('@rxchat-postgres:5432/rxchat', environment['DATABASE_URL'])
-        self.assertEqual(environment['REDIS_URL'], 'redis://rxchat-redis:6379/0')
+        self.assertIn('@postgres:5432/fildah_rxchat', environment['DATABASE_URL'])
+        self.assertEqual(environment['REDIS_URL'], 'redis://redis:6379/1')
         self.assertEqual(environment['QDRANT_URL'], 'http://rxchat-qdrant:6333')
 
 

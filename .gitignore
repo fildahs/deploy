@@ -10,7 +10,6 @@ production/.env*
 *.sql
 qdrant-snapshots/
 command*.md
-compose.local.yml
 
 # Python verification artifacts
 __pycache__/
@@ -21,3 +20,5 @@ __pycache__/
 *.release
 .rollout.lock
 .candidate-*/
+
+.stores-consolidated

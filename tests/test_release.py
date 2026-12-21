@@ -142,7 +142,7 @@ class ValidationTests(unittest.TestCase):
         caddy = 'Caddyfile.staging' if env == 'staging' else 'Caddyfile'
         with tarfile.open(bundle, 'w') as archive:
             for name in ('compose.yml', f'{env}/compose.{env}.yml', f'{env}/{caddy}',
-                         'scripts/assert_config.py', 'scripts/rollout', 'scripts/validate_release.py', 'scripts/refresh-collation'):
+                         'scripts/assert_config.py', 'scripts/rollout', 'scripts/validate_release.py', 'scripts/refresh-collation', 'scripts/transfer_stores.py', 'scripts/transfer_redis.py'):
                 member = tarfile.TarInfo(name)
                 member.size = 1
                 archive.addfile(member, io.BytesIO(b'x'))

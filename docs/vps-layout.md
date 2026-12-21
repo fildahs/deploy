@@ -25,10 +25,10 @@ named volumes (`deploy_postgres_data`, `staging_postgres_data`, …).
 
 ## RxChat
 
-RxChat runs inside each environment's project as `rxchat-*`, with its own
-Postgres, Redis and Qdrant. Production adopts the volumes of the former
-`rxchat` project as they are (external `rxchat_postgres`, `rxchat_redis`,
-`rxchat_qdrant`, `rxchat_media`), so chats and uploads stay. The old
+RxChat runs inside each environment's project as `rxchat-*`, using shared PostgreSQL (`fildah_rxchat`) and Redis (DB 1), plus Qdrant.
+Production retains external `rxchat_qdrant` and `rxchat_media` volumes. The
+rollout restores and verifies the database and Redis namespace before stopping
+duplicate stores; `rxchat_postgres` and `rxchat_redis` stay recoverable. The old
 `deploy_default` network link and `rxchat-api-1` address are gone: like every
 app, Caddy sends `/api` to `rxchat-api` and the rest to `rxchat-web`.
 
@@ -45,3 +45,6 @@ api is retired.
 Rollouts write under `/srv/fildah/backups/<env>/`. There is no automatic
 backup deletion and no global Docker prune: a rollout removes only its own
 environment's untagged images. Restoring data is a separate, owner-approved step.
+
+Containers use `fildah-staging-<service>` or `fildah-production-<service>` names.
+Service DNS names and existing shared volume names stay stable.

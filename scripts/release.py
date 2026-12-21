@@ -54,7 +54,7 @@ BUILD_ARGS = {
     'SITE_WEB_IMAGE': ('VITE_FILDAH_URL', 'VITE_ACCOUNT_URL', 'VITE_RXCHAT_URL', 'VITE_CARE_URL',
                        'VITE_STOCK_URL', 'VITE_INDEX_URL'),
 }
-MAKEFILES = (ROOT / 'Makefile', ROOT / 'rxchat/Makefile')
+MAKEFILES = (ROOT / 'Makefile',)
 
 
 def urls(env):
@@ -97,14 +97,12 @@ def commands(repo):
     if repo == 'ui':
         return [('.', ['npm', 'run', 'lint']), ('.', ['npm', 'run', 'typecheck']), ('.', ['npm', 'test']),
                 ('.', ['npm', 'run', 'build']), ('.', ['npm', 'run', 'check:dist'])]
-    if repo == 'rxchat':
-        return [('.', ['make', 'check']), ('.', ['make', 'test'])]
-    make = {'account': ('account', 'ACCOUNT_ARGS=test --noinput'), 'stock': ('stock', 'STOCK_ARGS=test tests --noinput'),
+    make = {'rxchat': ('rxchat', 'RXCHAT_ARGS=test apps --noinput'), 'account': ('account', 'ACCOUNT_ARGS=test --noinput'), 'stock': ('stock', 'STOCK_ARGS=test tests --noinput'),
             'care': ('care', 'CARE_ARGS=test apps --noinput'), 'index': ('index', 'INDEX_ARGS=test apps --noinput'),
             'console': ('console', 'CONSOLE_ARGS=test tests --noinput'), 'fildah': ('site', 'SITE_ARGS=test apps --noinput')}
     prefix, test = make[repo]
     api = [('<root>', ['make', f'{prefix}-check']), ('<root>', ['make', f'{prefix}-manage', test])]
-    return api + (web(['npm', 'run', 'api:check'], ['npm', 'run', 'budget']) if repo == 'index' else web())
+    return api + (web(['npm', 'run', 'api:check'], ['npm', 'run', 'budget']) if repo in ('index', 'rxchat') else web())
 
 
 def cwd(repo, folder):

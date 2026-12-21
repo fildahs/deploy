@@ -1,24 +1,25 @@
-# Production, on top of ../compose.yml, as Compose project `deploy`
-# (scripts/compose-production). Its own hosts and limits; RxChat keeps the
-# volumes of its former `rxchat` project, so chats and uploads stay.
+# Production overlay, Compose project deploy; shared stores, private app databases.
 x-origins: &origins
   FILDAH_ENVIRONMENT: production
   ACCOUNT_ORIGIN: https://account.fildah.com
 
 services:
   caddy:
+    container_name: fildah-production-caddy
     ports:
       - "80:80"
       - "443:443"
     volumes:
       - ./production/Caddyfile:/etc/caddy/Caddyfile:ro
   postgres:
+    container_name: fildah-production-postgres
     ports:
       - "127.0.0.1:5432:5432"
     mem_limit: 1g
     cpus: 1
 
   account-api:
+    container_name: fildah-production-account-api
     mem_limit: 512m
     cpus: 0.5
     environment:
@@ -27,9 +28,11 @@ services:
       # Service names: the other apps call it inside the network.
       ALLOWED_HOSTS: account.fildah.com,account-api
   account-web:
+    container_name: fildah-production-account-web
     mem_limit: 64m
     cpus: 0.25
   stock-api:
+    container_name: fildah-production-stock-api
     mem_limit: 512m
     cpus: 0.5
     environment:
@@ -37,9 +40,11 @@ services:
       STOCK_PUBLIC_ORIGIN: https://stock.fildah.com
       ALLOWED_HOSTS: stock.fildah.com,stock-api
   stock-web:
+    container_name: fildah-production-stock-web
     mem_limit: 64m
     cpus: 0.25
   care-api:
+    container_name: fildah-production-care-api
     mem_limit: 768m
     cpus: 0.75
     environment: &care-production
@@ -47,27 +52,26 @@ services:
       CARE_PUBLIC_ORIGIN: https://care.fildah.com
       ALLOWED_HOSTS: care.fildah.com,care-api
   care-worker:
+    container_name: fildah-production-care-worker
     mem_limit: 512m
     cpus: 0.5
     environment: *care-production
   care-beat:
+    container_name: fildah-production-care-beat
     mem_limit: 192m
     cpus: 0.25
     environment: *care-production
   care-web:
+    container_name: fildah-production-care-web
     mem_limit: 64m
     cpus: 0.25
 
-  rxchat-postgres:
-    mem_limit: 512m
-    cpus: 0.5
-  rxchat-redis:
-    mem_limit: 128m
-    cpus: 0.25
   rxchat-qdrant:
+    container_name: fildah-production-rxchat-qdrant
     mem_limit: 768m
     cpus: 0.5
   rxchat-api:
+    container_name: fildah-production-rxchat-api
     mem_limit: 1024m
     cpus: 0.75
     environment: &rxchat-production
@@ -81,18 +85,22 @@ services:
       retries: 12
       start_period: 30s
   rxchat-worker:
+    container_name: fildah-production-rxchat-worker
     mem_limit: 1024m
     cpus: 0.75
     environment: *rxchat-production
   rxchat-beat:
+    container_name: fildah-production-rxchat-beat
     mem_limit: 192m
     cpus: 0.25
     environment: *rxchat-production
   rxchat-web:
+    container_name: fildah-production-rxchat-web
     mem_limit: 64m
     cpus: 0.25
 
   index-api:
+    container_name: fildah-production-index-api
     mem_limit: 512m
     cpus: 0.5
     environment: &index-production
@@ -100,18 +108,22 @@ services:
       INDEX_PUBLIC_ORIGIN: https://index.fildah.com
       ALLOWED_HOSTS: index.fildah.com,index-api
   index-worker:
+    container_name: fildah-production-index-worker
     mem_limit: 384m
     cpus: 0.25
     environment: *index-production
   index-beat:
+    container_name: fildah-production-index-beat
     mem_limit: 128m
     cpus: 0.25
     environment: *index-production
   index-web:
+    container_name: fildah-production-index-web
     mem_limit: 256m
     cpus: 0.25
 
   console-api:
+    container_name: fildah-production-console-api
     mem_limit: 384m
     cpus: 0.25
     environment:
@@ -119,10 +131,12 @@ services:
       CONSOLE_PUBLIC_ORIGIN: https://console.fildah.com
       ALLOWED_HOSTS: console.fildah.com
   console-web:
+    container_name: fildah-production-console-web
     mem_limit: 64m
     cpus: 0.25
 
   site-api:
+    container_name: fildah-production-site-api
     mem_limit: 384m
     cpus: 0.25
     environment:
@@ -130,8 +144,12 @@ services:
       SITE_PUBLIC_ORIGIN: https://www.fildah.com
       ALLOWED_HOSTS: www.fildah.com,site-api
   site-web:
+    container_name: fildah-production-site-web
     mem_limit: 256m
     cpus: 0.25
+
+  redis:
+    container_name: fildah-production-redis
 
 secrets:
   account_oidc_key:
@@ -139,12 +157,6 @@ secrets:
 
 # The former standalone RxChat project's volumes, adopted as they are.
 volumes:
-  rxchat_postgres:
-    name: rxchat_postgres
-    external: true
-  rxchat_redis:
-    name: rxchat_redis
-    external: true
   rxchat_qdrant:
     name: rxchat_qdrant
     external: true

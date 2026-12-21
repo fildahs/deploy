@@ -62,14 +62,14 @@ x-care: &care
   GUNICORN_WORKERS: "2"
   GUNICORN_THREADS: "4"
 
-# RxChat keeps its own Postgres, Redis and Qdrant: chats and uploads stay in RxChat.
+# RxChat uses its own database and Redis namespace on the shared stores.
 x-rxchat: &rxchat
   <<: [*django, *ai]
   SECRET_KEY: ${RXCHAT_SECRET_KEY:?Set RXCHAT_SECRET_KEY}
-  DATABASE_URL: postgres://rxchat:${RXCHAT_POSTGRES_PASSWORD:?Set RXCHAT_POSTGRES_PASSWORD}@rxchat-postgres:5432/rxchat
-  REDIS_URL: redis://rxchat-redis:6379/0
-  CELERY_BROKER_URL: redis://rxchat-redis:6379/0
-  CELERY_RESULT_BACKEND: redis://rxchat-redis:6379/0
+  DATABASE_URL: postgres://${POSTGRES_USER:-fildah}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/fildah_rxchat
+  REDIS_URL: redis://redis:6379/1
+  CELERY_BROKER_URL: redis://redis:6379/1
+  CELERY_RESULT_BACKEND: redis://redis:6379/1
   QDRANT_URL: http://rxchat-qdrant:6333
   QDRANT_COLLECTION: rxchat
   QDRANT_API_KEY: ${QDRANT_API_KEY:?Set QDRANT_API_KEY}
@@ -157,6 +157,11 @@ services:
   redis:
     <<: *app
     image: redis:7-alpine
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     volumes:
       - redis_data:/data
 
@@ -216,28 +221,7 @@ services:
     <<: *app
     image: ${CARE_WEB_IMAGE:?Set CARE_WEB_IMAGE}
 
-  # RxChat: chat only, with its own stores.
-  rxchat-postgres:
-    <<: *app
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_DB: rxchat
-      POSTGRES_USER: rxchat
-      POSTGRES_PASSWORD: ${RXCHAT_POSTGRES_PASSWORD:?Set RXCHAT_POSTGRES_PASSWORD}
-    volumes:
-      - rxchat_postgres:/var/lib/postgresql/data
-    healthcheck:
-      test: [CMD-SHELL, "pg_isready -U rxchat -d rxchat"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-  rxchat-redis:
-    <<: *app
-    image: redis:7-alpine
-    # Queued work is private to RxChat.
-    command: [redis-server, --appendonly, "yes"]
-    volumes:
-      - rxchat_redis:/data
+  # RxChat: chat only.
   rxchat-qdrant:
     <<: *app
     image: qdrant/qdrant:v1.17.1
@@ -248,7 +232,7 @@ services:
   rxchat-api:
     <<: *app
     image: ${RXCHAT_API_IMAGE:?Set RXCHAT_API_IMAGE}
-    depends_on: [rxchat-postgres, rxchat-redis, rxchat-qdrant]
+    depends_on: [postgres, redis, rxchat-qdrant]
     environment: *rxchat
     volumes:
       - rxchat_media:/app/media
@@ -256,7 +240,7 @@ services:
     <<: *app
     image: ${RXCHAT_WORKER_IMAGE:?Set RXCHAT_WORKER_IMAGE}
     command: celery -A config worker --loglevel=info --queues=celery,attachments --concurrency=1 --prefetch-multiplier=1
-    depends_on: [rxchat-postgres, rxchat-redis, rxchat-qdrant]
+    depends_on: [postgres, redis, rxchat-qdrant]
     environment: *rxchat
     volumes:
       - rxchat_media:/app/media
@@ -265,7 +249,7 @@ services:
     <<: *app
     image: ${RXCHAT_WORKER_IMAGE:?Set RXCHAT_WORKER_IMAGE}
     command: celery -A config beat --loglevel=info --schedule=/tmp/celerybeat-schedule
-    depends_on: [rxchat-redis]
+    depends_on: [redis]
     environment: *rxchat
   rxchat-web:
     <<: *app
@@ -340,8 +324,6 @@ volumes:
   account_private:
   stock_private:
   care_media:
-  rxchat_postgres:
-  rxchat_redis:
   rxchat_qdrant:
   rxchat_media:
   index_media:
