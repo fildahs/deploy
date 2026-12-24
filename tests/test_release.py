@@ -37,9 +37,9 @@ class BuildTests(unittest.TestCase):
                          {key: value[1] for key, value in release.IMAGES.items()})
 
     def test_build_addresses_follow_the_environment(self):
-        site = builds('staging')['SITE_WEB_IMAGE']
-        self.assertIn('VITE_ACCOUNT_URL=https://fsandcube-account.fildah.com', site)
-        self.assertIn('id=ui_token,env=UI_BUILD_TOKEN', site)
+        www = builds('staging')['WWW_WEB_IMAGE']
+        self.assertIn('VITE_ACCOUNT_URL=https://fsandcube-account.fildah.com', www)
+        self.assertIn('id=ui_token,env=UI_BUILD_TOKEN', www)
         self.assertIn('VITE_INDEX_URL=https://index.fildah.com', builds('production')['INDEX_WEB_IMAGE'])
         self.assertIn('VITE_BUSINESS_URL=https://stock.fildah.com', builds('production')['INDEX_WEB_IMAGE'])
         for env in release.BRANCH:
@@ -65,7 +65,7 @@ class GateTests(unittest.TestCase):
     def test_every_repo_has_a_gate(self):
         for repo in release.SOURCES:
             self.assertTrue(release.commands(repo), repo)
-        self.assertIn(('<root>', ['make', 'site-check']), release.commands('fildah'))
+        self.assertIn(('<root>', ['make', 'www-check']), release.commands('www'))
         self.assertIn((None, ['npm', 'run', 'api:check']), release.commands('index'))
         self.assertEqual(release.cwd('stock', None), release.ROOT / 'stock/web')
 

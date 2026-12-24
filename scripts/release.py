@@ -19,7 +19,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 BRANCH = {'staging': 'staging', 'production': 'main'}
-SOURCES = ('ui', 'account', 'stock', 'care', 'rxchat', 'index', 'console', 'fildah', 'deploy')
+SOURCES = ('ui', 'account', 'stock', 'care', 'rxchat', 'index', 'console', 'www', 'deploy')
 SHA_KEYS = {repo: repo.upper() + '_SHA' for repo in SOURCES}
 # variable: (repo, package, Dockerfile folder, target). A folder under web/ that
 # copies ../../ui builds from a workspace context holding just ui/ and that repo.
@@ -38,20 +38,20 @@ IMAGES = {
     'INDEX_WEB_IMAGE': ('index', 'index-web', 'web', None),
     'CONSOLE_API_IMAGE': ('console', 'console-api', 'api', None),
     'CONSOLE_WEB_IMAGE': ('console', 'console-web', 'web', None),
-    'SITE_API_IMAGE': ('fildah', 'site-api', 'api', None),
-    'SITE_WEB_IMAGE': ('fildah', 'site-web', 'web', None),
+    'WWW_API_IMAGE': ('www', 'www-api', 'api', None),
+    'WWW_WEB_IMAGE': ('www', 'www-web', 'web', None),
 }
 WORKSPACE_CONTEXT = {'account', 'stock', 'care', 'console'}
 # Webs that install @fildah/ui from its private git tag.
-UI_TOKEN = {'INDEX_WEB_IMAGE', 'SITE_WEB_IMAGE'}
+UI_TOKEN = {'INDEX_WEB_IMAGE', 'WWW_WEB_IMAGE'}
 HOSTS = {'staging': 'https://fsandcube-{}.fildah.com', 'production': 'https://{}.fildah.com'}
-URL_HOSTS = {'VITE_FILDAH_URL': 'www', 'VITE_ACCOUNT_URL': 'account', 'VITE_RXCHAT_URL': 'rxchat',
+URL_HOSTS = {'VITE_WWW_URL': 'www', 'VITE_ACCOUNT_URL': 'account', 'VITE_RXCHAT_URL': 'rxchat',
              'VITE_CARE_URL': 'care', 'VITE_STOCK_URL': 'stock', 'VITE_INDEX_URL': 'index',
              # Index still names Fildah Business; Stock took its place.
              'VITE_BUSINESS_URL': 'stock'}
 BUILD_ARGS = {
-    'INDEX_WEB_IMAGE': ('VITE_BUSINESS_URL', 'VITE_FILDAH_URL', 'VITE_INDEX_URL'),
-    'SITE_WEB_IMAGE': ('VITE_FILDAH_URL', 'VITE_ACCOUNT_URL', 'VITE_RXCHAT_URL', 'VITE_CARE_URL',
+    'INDEX_WEB_IMAGE': ('VITE_BUSINESS_URL', 'VITE_WWW_URL', 'VITE_INDEX_URL'),
+    'WWW_WEB_IMAGE': ('VITE_WWW_URL', 'VITE_ACCOUNT_URL', 'VITE_RXCHAT_URL', 'VITE_CARE_URL',
                        'VITE_STOCK_URL', 'VITE_INDEX_URL'),
 }
 MAKEFILES = (ROOT / 'Makefile',)
@@ -99,7 +99,7 @@ def commands(repo):
                 ('.', ['npm', 'run', 'build']), ('.', ['npm', 'run', 'check:dist'])]
     make = {'rxchat': ('rxchat', 'RXCHAT_ARGS=test apps --noinput'), 'account': ('account', 'ACCOUNT_ARGS=test --noinput'), 'stock': ('stock', 'STOCK_ARGS=test tests --noinput'),
             'care': ('care', 'CARE_ARGS=test apps --noinput'), 'index': ('index', 'INDEX_ARGS=test apps --noinput'),
-            'console': ('console', 'CONSOLE_ARGS=test tests --noinput'), 'fildah': ('site', 'SITE_ARGS=test apps --noinput')}
+            'console': ('console', 'CONSOLE_ARGS=test tests --noinput'), 'www': ('www', 'WWW_ARGS=test apps --noinput')}
     prefix, test = make[repo]
     api = [('<root>', ['make', f'{prefix}-check']), ('<root>', ['make', f'{prefix}-manage', test])]
     return api + (web(['npm', 'run', 'api:check'], ['npm', 'run', 'budget']) if repo in ('index', 'rxchat') else web())

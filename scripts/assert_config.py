@@ -8,7 +8,7 @@ import sys
 PROJECT = {'staging': 'staging', 'production': 'deploy'}
 APPS = {'account-api', 'account-web', 'stock-api', 'stock-web', 'care-api', 'care-worker', 'care-beat', 'care-web',
         'rxchat-api', 'rxchat-worker', 'rxchat-beat', 'rxchat-web', 'index-api', 'index-worker', 'index-beat',
-        'index-web', 'console-api', 'console-web', 'site-api', 'site-web'}
+        'index-web', 'console-api', 'console-web', 'www-api', 'www-web'}
 STORES = {'caddy', 'postgres', 'redis', 'rxchat-qdrant'}
 SERVICES = {'staging': APPS | STORES | {'cloudflared'}, 'production': APPS | STORES}
 CADDYFILE = {'staging': '/staging/Caddyfile.staging', 'production': '/production/Caddyfile'}
@@ -47,7 +47,7 @@ def assert_config(config, env):
             hosts = environment['ALLOWED_HOSTS'].split(',')
             assert all(host_ok(env, host) for host in hosts), f'{name}: host outside {env}'
             assert environment.get('FILDAH_ENVIRONMENT') == env, f'{name}: wrong environment'
-    namespaces = {'rxchat': 1, 'account': 2, 'stock': 3, 'care': 4, 'index': 5, 'console': 6, 'site': 7}
+    namespaces = {'rxchat': 1, 'account': 2, 'stock': 3, 'care': 4, 'index': 5, 'console': 6, 'www': 7}
     for name, service in services.items():
         prefix = name.split('-')[0]
         if prefix in namespaces and name in APPS and not name.endswith('-web'):

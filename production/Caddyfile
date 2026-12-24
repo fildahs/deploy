@@ -58,10 +58,10 @@ fildah.com {
 www.fildah.com {
 	import security
 	import no_admin
-	import api site-api
+	import api www-api
 	handle {
 		encode zstd gzip
-		reverse_proxy site-web:3000
+		reverse_proxy www-web:3000
 	}
 }
 

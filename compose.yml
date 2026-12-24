@@ -114,18 +114,18 @@ x-console: &console
   CARE_ADMIN_URL: http://care-api:8000
   RXCHAT_ADMIN_URL: http://rxchat-api:8000
   INDEX_ADMIN_URL: http://index-api:8000
-  WEBSITE_ADMIN_URL: http://site-api:8000
+  WWW_ADMIN_URL: http://www-api:8000
 
-x-site: &site
+x-www: &www
   <<: *django
-  SECRET_KEY: ${SITE_SECRET_KEY:?Set SITE_SECRET_KEY}
-  DATABASE_URL: postgres://${POSTGRES_USER:-fildah}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/fildah_site
+  SECRET_KEY: ${WWW_SECRET_KEY:?Set WWW_SECRET_KEY}
+  DATABASE_URL: postgres://${POSTGRES_USER:-fildah}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/fildah_www
   REDIS_URL: redis://redis:6379/7
   ACCOUNT_SERVICE_URL: http://account-api:8000
-  ACCOUNT_SERVICE_CLIENT_ID: ${SITE_SERVICE_CLIENT_ID:-}
-  ACCOUNT_SERVICE_CLIENT_SECRET: ${SITE_SERVICE_CLIENT_SECRET:-}
-  SITE_EMAIL_FROM: no-reply@fildah.com
-  SITE_SUPPORT_EMAIL: support@fildah.com
+  ACCOUNT_SERVICE_CLIENT_ID: ${WWW_SERVICE_CLIENT_ID:-}
+  ACCOUNT_SERVICE_CLIENT_SECRET: ${WWW_SERVICE_CLIENT_SECRET:-}
+  WWW_EMAIL_FROM: no-reply@fildah.com
+  WWW_SUPPORT_EMAIL: support@fildah.com
   MEDIA_ROOT: /app/media
 
 services:
@@ -137,7 +137,7 @@ services:
     volumes:
       - caddy_data:/data
       - caddy_config:/config
-    depends_on: [account-web, stock-web, care-web, rxchat-web, index-web, console-web, site-web]
+    depends_on: [account-web, stock-web, care-web, rxchat-web, index-web, console-web, www-web]
 
   postgres:
     <<: *app
@@ -298,19 +298,19 @@ services:
     image: ${CONSOLE_WEB_IMAGE:?Set CONSOLE_WEB_IMAGE}
 
   # fildah.com: the content API and the site, which reads it and the Account's prices.
-  site-api:
+  www-api:
     <<: *app
-    image: ${SITE_API_IMAGE:?Set SITE_API_IMAGE}
+    image: ${WWW_API_IMAGE:?Set WWW_API_IMAGE}
     depends_on: [postgres, redis]
-    environment: *site
+    environment: *www
     volumes:
-      - site_media:/app/media
-  site-web:
+      - www_media:/app/media
+  www-web:
     <<: *app
-    image: ${SITE_WEB_IMAGE:?Set SITE_WEB_IMAGE}
-    depends_on: [site-api]
+    image: ${WWW_WEB_IMAGE:?Set WWW_WEB_IMAGE}
+    depends_on: [www-api]
     environment:
-      SITE_API_URL: http://site-api:8000
+      WWW_API_URL: http://www-api:8000
       ACCOUNT_API_URL: http://account-api:8000
 
 # account_oidc_key (a 2048-bit RSA PEM beside .env, 0600) is defined by each environment file.
@@ -327,4 +327,4 @@ volumes:
   rxchat_qdrant:
   rxchat_media:
   index_media:
-  site_media:
+  www_media:

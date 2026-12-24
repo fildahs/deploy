@@ -10,7 +10,7 @@ import re
 import subprocess
 import tarfile
 
-SOURCES = ('UI', 'ACCOUNT', 'STOCK', 'CARE', 'RXCHAT', 'INDEX', 'CONSOLE', 'FILDAH', 'DEPLOY')
+SOURCES = ('UI', 'ACCOUNT', 'STOCK', 'CARE', 'RXCHAT', 'INDEX', 'CONSOLE', 'WWW', 'DEPLOY')
 # Kept in step with release.IMAGES: variable -> (package, source).
 IMAGES = {
     'ACCOUNT_API_IMAGE': ('account-api', 'ACCOUNT'), 'ACCOUNT_WEB_IMAGE': ('account-web', 'ACCOUNT'),
@@ -20,7 +20,7 @@ IMAGES = {
     'RXCHAT_WEB_IMAGE': ('rxchat-web', 'RXCHAT'),
     'INDEX_API_IMAGE': ('index-api', 'INDEX'), 'INDEX_WEB_IMAGE': ('index-web', 'INDEX'),
     'CONSOLE_API_IMAGE': ('console-api', 'CONSOLE'), 'CONSOLE_WEB_IMAGE': ('console-web', 'CONSOLE'),
-    'SITE_API_IMAGE': ('site-api', 'FILDAH'), 'SITE_WEB_IMAGE': ('site-web', 'FILDAH'),
+    'WWW_API_IMAGE': ('www-api', 'WWW'), 'WWW_WEB_IMAGE': ('www-web', 'WWW'),
 }
 SCRIPTS = {'scripts/assert_config.py', 'scripts/rollout', 'scripts/validate_release.py', 'scripts/refresh-collation', 'scripts/transfer_stores.py', 'scripts/transfer_redis.py'}
 

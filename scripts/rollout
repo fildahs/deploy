@@ -154,7 +154,7 @@ for service in postgres; do
   [[ "$ready" = 1 ]]
 done
 "${compose[@]}" exec -T postgres sh -s < scripts/refresh-collation
-for db in fildah_account fildah_stock fildah_care fildah_index fildah_console fildah_site; do
+for db in fildah_account fildah_stock fildah_care fildah_index fildah_console fildah_www; do
   "${compose[@]}" exec -T postgres sh -c "psql -U \"\$POSTGRES_USER\" -d postgres -tAc \"SELECT 1 FROM pg_database WHERE datname='$db'\" | grep -q 1 || createdb -U \"\$POSTGRES_USER\" $db"
 done
 # Restore into the shared stores BEFORE schema changes. Sources remain intact.
@@ -178,7 +178,7 @@ if [[ -n "$source_redis" ]]; then
     -v "$home/scripts/transfer_redis.py:/transfer_redis.py:ro" -v "$backup/rxchat-transfer:/backup" \
     rxchat-api /transfer_redis.py redis://migration-rxchat-redis:6379/0 redis://redis:6379/1 /backup
 fi
-for api in account-api stock-api care-api rxchat-api index-api console-api site-api; do
+for api in account-api stock-api care-api rxchat-api index-api console-api www-api; do
   "${compose[@]}" run --rm --no-deps "$api" python manage.py migrate --noinput
 done
 "${compose[@]}" up -d
@@ -186,7 +186,7 @@ done
 "${compose[@]}" up -d --no-deps --force-recreate caddy
 
 case "$env_name" in staging) host='fsandcube-%s.fildah.com' ;; production) host='%s.fildah.com' ;; esac
-for pair in account-api:account stock-api:stock care-api:care rxchat-api:rxchat index-api:index console-api:console site-api:www; do
+for pair in account-api:account stock-api:stock care-api:care rxchat-api:rxchat index-api:index console-api:console www-api:www; do
   service="${pair%%:*}"; name="$(printf "$host" "${pair#*:}")"; ready=0
   for attempt in $(seq 1 30); do
     if "${compose[@]}" exec -T -e HOST="$name" "$service" python -c 'import os,urllib.request; r=urllib.request.Request("http://127.0.0.1:8000/api/health/",headers={"Host":os.environ["HOST"],"X-Forwarded-Proto":"https"}); urllib.request.urlopen(r,timeout=5).read()' >/dev/null 2>&1; then ready=1; break; fi
@@ -198,7 +198,7 @@ sha() { sed -n "s/^$1_SHA=//p" .release; }
 for pair in account-web:ACCOUNT stock-web:STOCK care-web:CARE rxchat-web:RXCHAT console-web:CONSOLE; do
   "${compose[@]}" exec -T "${pair%%:*}" wget -qO- http://127.0.0.1/build.txt | grep -Fx "$(sha "${pair#*:}")" > /dev/null
 done
-for pair in index-web:INDEX site-web:FILDAH; do
+for pair in index-web:INDEX www-web:WWW; do
   "${compose[@]}" exec -T -e EXPECTED_SHA="$(sha "${pair#*:}")" "${pair%%:*}" node -e 'fetch("http://127.0.0.1:3000/build.txt").then(async r=>{if(!r.ok||(await r.text()).trim()!==process.env.EXPECTED_SHA)process.exit(1)}).catch(()=>process.exit(1))'
 done
 for worker in care-worker rxchat-worker index-worker; do

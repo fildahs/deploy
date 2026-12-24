@@ -124,7 +124,7 @@ class ComposeTests(unittest.TestCase):
     def test_private_files_and_media_never_reach_a_web_image(self):
         services = config('staging')['services']
         for api, target in (('account-api', '/app/private'), ('stock-api', '/app/private'), ('index-api', '/app/media'),
-                            ('site-api', '/app/media'), ('care-api', '/app/media'), ('rxchat-api', '/app/media')):
+                            ('www-api', '/app/media'), ('care-api', '/app/media'), ('rxchat-api', '/app/media')):
             source = next(m['source'] for m in services[api]['volumes'] if m['target'] == target)
             web = services[api.replace('-api', '-web')].get('volumes', [])
             self.assertNotIn(source, [m['source'] for m in web], api)
@@ -132,11 +132,11 @@ class ComposeTests(unittest.TestCase):
     def test_every_api_answers_its_own_host_and_its_service_name(self):
         for env in PROJECT:
             services = config(env)['services']
-            for name in ('account', 'stock', 'care', 'rxchat', 'index', 'site'):
+            for name in ('account', 'stock', 'care', 'rxchat', 'index', 'www'):
                 allowed = services[f'{name}-api']['environment']['ALLOWED_HOSTS'].split(',')
                 self.assertIn(f'{name}-api', allowed, (env, name))
             console = services['console-api']['environment']
-            for app in ('ACCOUNT', 'STOCK', 'CARE', 'RXCHAT', 'INDEX', 'WEBSITE'):
+            for app in ('ACCOUNT', 'STOCK', 'CARE', 'RXCHAT', 'INDEX', 'WWW'):
                 self.assertTrue(console[f'{app}_ADMIN_URL'].startswith('http://'), app)
 
     def test_one_ai_key_per_environment_reaches_care_and_rxchat(self):

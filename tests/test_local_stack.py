@@ -15,10 +15,10 @@ class RequirementsTests(unittest.TestCase):
     def test_cold_starts_and_optional_features(self):
         for app in stack.APPS:
             services, stores = stack.requirements([app])
-            self.assertIn(stack.PREFIX[app]+'-api', services)
-            self.assertIn(stack.PREFIX[app]+'-web', services)
+            self.assertIn(app+'-api', services)
+            self.assertIn(app+'-web', services)
             self.assertEqual('qdrant' in stores, app == 'rxchat')
-            self.assertEqual('account-api' in services, app != 'fildah')
+            self.assertEqual('account-api' in services, app != 'www')
             self.assertEqual('console-api' in services, app == 'console')
             if app == 'care':
                 self.assertNotIn('stock-api', services)

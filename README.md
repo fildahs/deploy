@@ -21,7 +21,7 @@ Seven apps, each with its own address, database and `/api`:
 
 | App | Services | Staging | Production |
 | --- | --- | --- | --- |
-| fildah.com | `site-api`, `site-web` | fsandcube-www | www.fildah.com |
+| fildah.com | `www-api`, `www-web` | fsandcube-www | www.fildah.com |
 | Fildah Account | `account-api`, `account-web` | fsandcube-account | account.fildah.com |
 | Fildah Stock | `stock-api`, `stock-web` | fsandcube-stock | stock.fildah.com |
 | Fildah Care | `care-api`, `care-worker`, `care-beat`, `care-web` | fsandcube-care | care.fildah.com |
@@ -30,7 +30,7 @@ Seven apps, each with its own address, database and `/api`:
 | Fildah Console | `console-api`, `console-web` | fsandcube-console | console.fildah.com |
 
 The apps share one Postgres (a database each: `fildah_account`, `fildah_stock`,
-`fildah_care`, `fildah_index`, `fildah_console`, `fildah_site`, `fildah_rxchat`) and one Redis
+`fildah_care`, `fildah_index`, `fildah_console`, `fildah_www`, `fildah_rxchat`) and one Redis
 (a database number each). RxChat uses Redis DB 1 and retains Qdrant.
 Caddy refuses `/api/admin/` on every host: only `console-api` reaches it,
 inside the network. `auth.fildah.com` redirects to the Account.

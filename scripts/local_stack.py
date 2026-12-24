@@ -16,10 +16,9 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 RUN = ROOT / '.local/stack'
-APPS = ('account', 'fildah', 'console', 'rxchat', 'care', 'index', 'stock')
+APPS = ('account', 'www', 'console', 'rxchat', 'care', 'index', 'stock')
 STORES = ('postgres', 'redis', 'qdrant')
-PREFIX = {'fildah': 'site', **{a: a for a in APPS if a != 'fildah'}}
-PORTS = dict(zip(('fildah', 'console', 'account', 'rxchat', 'care', 'index', 'stock'), range(8000, 8007)))
+PORTS = dict(zip(('www', 'console', 'account', 'rxchat', 'care', 'index', 'stock'), range(8000, 8007)))
 BACKGROUND = {'care', 'rxchat', 'index'}
 
 
@@ -27,7 +26,7 @@ def requirements(requests):
     apps = set(requests) & set(APPS)
     if 'all' in requests:
         apps.update(APPS)
-    if apps - {'account', 'fildah'}:
+    if apps - {'account', 'www'}:
         apps.add('account')
     stores = {'postgres', 'redis'} if apps else set()
     if 'rxchat' in apps:
@@ -37,10 +36,9 @@ def requirements(requests):
     services = []
     for app in APPS:
         if app in apps:
-            prefix = PREFIX[app]
-            services.extend([f'{prefix}-api', f'{prefix}-web'])
+            services.extend([f'{app}-api', f'{app}-web'])
             if app in BACKGROUND:
-                services.extend([f'{prefix}-worker', f'{prefix}-beat'])
+                services.extend([f'{app}-worker', f'{app}-beat'])
     return services, stores
 
 
@@ -113,8 +111,7 @@ def free_port(port):
 
 def service_port(name):
     app, kind = name.rsplit('-', 1)
-    product = 'fildah' if app == 'site' else app
-    return PORTS[product] + ( -2830 if kind == 'web' else 0) if kind in ('api', 'web') else None
+    return PORTS[app] + ( -2830 if kind == 'web' else 0) if kind in ('api', 'web') else None
 
 
 def compose_env():

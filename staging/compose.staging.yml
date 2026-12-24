@@ -158,17 +158,17 @@ services:
     <<: *staging
     mem_limit: 64m
 
-  site-api:
-    container_name: fildah-staging-site-api
+  www-api:
+    container_name: fildah-staging-www-api
     <<: *staging
     mem_limit: 256m
     environment:
       <<: *origins
-      SITE_PUBLIC_ORIGIN: https://fsandcube-www.fildah.com
-      # site-api is how site-web's server and the Console reach it.
-      ALLOWED_HOSTS: fsandcube-www.fildah.com,site-api
-  site-web:
-    container_name: fildah-staging-site-web
+      WWW_PUBLIC_ORIGIN: https://fsandcube-www.fildah.com
+      # www-api is how www-web's server and the Console reach it.
+      ALLOWED_HOSTS: fsandcube-www.fildah.com,www-api
+  www-web:
+    container_name: fildah-staging-www-web
     <<: *staging
     mem_limit: 192m
 

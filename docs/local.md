@@ -9,7 +9,7 @@ Qdrant on 6343, using the existing RxChat Qdrant volume.
 
 | App | API / web | Background work | Required apps |
 | --- | --- | --- | --- |
-| fildah | 8000 / 5170 | none | none (Account prices are optional) |
+| www | 8000 / 5170 | none | none (Account prices are optional) |
 | console | 8001 / 5171 | none | Account; individual admin areas need their product API |
 | account | 8002 / 5172 | none | none |
 | rxchat | 8003 / 5173 | worker and scheduler | Account |
@@ -52,11 +52,10 @@ schema changes, seeds, or data transfers during startup.
 
 For a new checkout: create the staging env from the **names** in `env.sample`,
 run `<app>-setup` to install that app's dependencies, then `up-infra`, `<app>-db`,
-and `<app>-migrate`. Company-site preparation uses `site-*`/`SITE_ARGS`.
-RxChat uses `rxchat-*`/`RXCHAT_ARGS`. Use `account-setup` to create the local
+and `<app>-migrate` (the company site is `www`, so `www-*`/`WWW_ARGS`). Use `account-setup` to create the local
 OIDC signing key if it does not exist. Register product and service clients
 explicitly with `<app>-client` and `<app>-service`. These are deliberate secret
-rotation operations; never run them on every start. `site-seed` and `find-demo`
+rotation operations; never run them on every start. `www-seed` and `find-demo`
 are explicit data operations. A prepared checkout needs only `up-<app>`.
 
 ## Existing local RxChat stores

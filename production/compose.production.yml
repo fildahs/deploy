@@ -135,16 +135,16 @@ services:
     mem_limit: 64m
     cpus: 0.25
 
-  site-api:
-    container_name: fildah-production-site-api
+  www-api:
+    container_name: fildah-production-www-api
     mem_limit: 384m
     cpus: 0.25
     environment:
       <<: *origins
-      SITE_PUBLIC_ORIGIN: https://www.fildah.com
-      ALLOWED_HOSTS: www.fildah.com,site-api
-  site-web:
-    container_name: fildah-production-site-web
+      WWW_PUBLIC_ORIGIN: https://www.fildah.com
+      ALLOWED_HOSTS: www.fildah.com,www-api
+  www-web:
+    container_name: fildah-production-www-web
     mem_limit: 256m
     cpus: 0.25
 

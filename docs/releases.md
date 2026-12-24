@@ -15,7 +15,7 @@ that need the owner's go each time (SSH and deploy are approval gates).
 ## 1. Gate and build locally
 
 From the workspace root, with every repo (`ui`, `account`, `stock`, `care`,
-`rxchat`, `index`, `console`, `fildah`, `deploy`) on the environment's branch,
+`rxchat`, `index`, `console`, `www`, `deploy`) on the environment's branch,
 clean and fetched:
 
 ```sh
@@ -96,13 +96,33 @@ cd /srv/fildah/production && scripts/compose-production ps
      `/api/auth/signed-out/` and backchannel
      `http://<app>-api:8000/api/auth/backchannel-logout/`.
    - `register_service`: `stock` (`plan.read care.notify care.share`), `care`
-     (`directory ledger.care`), `rxchat`, `index` and `website` (`token.check`),
-     `console` (`admin.account admin.stock admin.care admin.rxchat admin.index admin.website`).
+     (`directory ledger.care`), `rxchat`, `index` and `www` (`token.check`),
+     `console` (`admin.account admin.stock admin.care admin.rxchat admin.index admin.www`).
 2. Copy `deploy/staging/.env` to `/srv/fildah/staging/.env` (0600) and an RSA
    key to `/srv/fildah/staging/account-oidc.pem` (0600, `openssl genrsa 2048`).
 3. Roll out, then seed demo accounts only (staging holds no real people) and
-   `make site-seed`'s `seed_site` through `site-api`.
+   `make www-seed`'s `seed_content` through `www-api`.
 4. Sign in through the Account on all seven hosts.
+
+## Upgrading a checkout that used the company-site name `site`
+
+The company-site repository is now `www` (`fildahs/www`), its services are
+`www-api`/`www-web`, and its release keys are `WWW_SHA`, `WWW_API_IMAGE` and
+`WWW_WEB_IMAGE`. Rebuild a release from the renamed sources; an old release
+manifest cannot be used with the new configuration. Rename the environment
+names `SITE_SECRET_KEY`, `SITE_SERVICE_CLIENT_ID`, `SITE_SERVICE_CLIENT_SECRET`
+to `WWW_SECRET_KEY`, `WWW_SERVICE_CLIENT_ID`, `WWW_SERVICE_CLIENT_SECRET`,
+preserving their values. Verify names with `scripts/env-names-diff`.
+
+If an environment already ran `site-api`, stop its writers and back up before
+cutover. Preserve its existing `fildah_site` database as `fildah_www` and copy
+and verify the old `site_media` volume into `www_media` before starting the new
+services. The rollout script creates an absent database; it does **not** migrate
+this older site's content or uploads automatically. Retain the originals for
+recovery and do not accept an empty new site as a successful upgrade. Account
+migrations rename existing client/role/sign-in rows and service-token scopes;
+client IDs and secrets stay the same. Historical Console log rows remain
+immutable and are shown under `www`.
 
 ## First production rollout
 
