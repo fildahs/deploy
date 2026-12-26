@@ -306,10 +306,13 @@ def change(state, command):
 
 def age(seconds):
     minutes = max(int(seconds // 60), 1)
-    if minutes < 60:
-        return f"{minutes} minute{'s' if minutes != 1 else ''} ago"
-    hours = minutes // 60
-    return f"{hours} hour{'s' if hours != 1 else ''} ago"
+    hours, minutes = divmod(minutes, 60)
+    parts = []
+    if hours:
+        parts.append(f"{hours} hr{'s' if hours != 1 else ''}")
+    if minutes:
+        parts.append(f"{minutes} min{'s' if minutes != 1 else ''}")
+    return ' '.join(parts)
 
 
 def main(argv=None):
