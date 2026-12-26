@@ -41,7 +41,7 @@ IMAGES = {
     'WWW_API_IMAGE': ('www', 'www-api', 'api', None),
     'WWW_WEB_IMAGE': ('www', 'www-web', 'web', None),
 }
-WORKSPACE_CONTEXT = {'account', 'stock', 'care', 'console'}
+WORKSPACE_CONTEXT = {'account', 'stock', 'care', 'rxchat', 'console'}
 # Webs that install @fildah/ui from its private git tag.
 UI_TOKEN = {'INDEX_WEB_IMAGE', 'WWW_WEB_IMAGE'}
 HOSTS = {'staging': 'https://fsandcube-{}.fildah.com', 'production': 'https://{}.fildah.com'}

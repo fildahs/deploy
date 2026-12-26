@@ -53,6 +53,7 @@ class BuildTests(unittest.TestCase):
         account = args['ACCOUNT_WEB_IMAGE']
         self.assertEqual(account[-1], '/export/context-account')
         self.assertEqual(account[account.index('-f') + 1], '/export/context-account/account/web/Dockerfile')
+        self.assertEqual(args['RXCHAT_WEB_IMAGE'][-1], '/export/context-rxchat')
         self.assertIn('UNDER_CONSTRUCTION=false', args['RXCHAT_WEB_IMAGE'])
 
     def test_bundle_carries_only_one_environments_files(self):
