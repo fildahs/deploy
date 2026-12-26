@@ -12,6 +12,12 @@ from scripts import local_stack as stack
 
 
 class RequirementsTests(unittest.TestCase):
+    def test_stack_age(self):
+        self.assertEqual(stack.age(59), 'under 1 min')
+        self.assertEqual(stack.age(60), '1 min')
+        self.assertEqual(stack.age(3600), '1 hr')
+        self.assertEqual(stack.age(7380), '2 hrs 3 mins')
+
     def test_cold_starts_and_optional_features(self):
         for app in stack.APPS:
             services, stores = stack.requirements([app])

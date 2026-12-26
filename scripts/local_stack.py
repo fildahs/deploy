@@ -170,7 +170,7 @@ def start(name):
         child = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), 'serve', name],
                                  stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
                                  env={**os.environ, 'FILDAH_LOCAL_LEASE': token})
-    return {'pid': child.pid, 'start': identity(child.pid), 'created': time.monotonic(), 'since': time.time(), 'token': token}
+    return {'pid': child.pid, 'start': identity(child.pid), 'created': time.monotonic(), 'token': token}
 
 
 def stop(name, record):
@@ -299,13 +299,15 @@ def change(state, command):
         raise
     print('Running: ' + (', '.join(state['requests']) or '(none)'))
     if action == 'up':
-        started = [r['since'] for r in state['services'].values() if 'since' in r]
+        started = [r['created'] for r in state['services'].values() if 'created' in r]
         if started:
-            print(f"Since {age(time.time() - min(started))}. Stop with make down-<app>, or make down-all.")
+            print(f"Running for {age(time.monotonic() - min(started))}. Stop with make down-<app>, or make down-all.")
 
 
 def age(seconds):
-    minutes = max(int(seconds // 60), 1)
+    if seconds < 60:
+        return 'under 1 min'
+    minutes = int(seconds // 60)
     hours, minutes = divmod(minutes, 60)
     parts = []
     if hours:
