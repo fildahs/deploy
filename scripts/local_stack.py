@@ -170,7 +170,7 @@ def start(name):
         child = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), 'serve', name],
                                  stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
                                  env={**os.environ, 'FILDAH_LOCAL_LEASE': token})
-    return {'pid': child.pid, 'start': identity(child.pid), 'created': time.monotonic(), 'token': token}
+    return {'pid': child.pid, 'start': identity(child.pid), 'created': time.monotonic(), 'since': time.time(), 'token': token}
 
 
 def stop(name, record):
@@ -297,11 +297,19 @@ def change(state, command):
             compose('stop', *sorted(new_stores))
         save(state)
         raise
-    print('Requested: ' + (', '.join(state['requests']) or '(none)'))
+    print('Running: ' + (', '.join(state['requests']) or '(none)'))
     if action == 'up':
-        others = sorted(set(state['requests']) - {target, 'account', 'infra'} - (set(APPS) if target == 'all' else set()))
-        if others:
-            print(f"Still running from before: {', '.join(others)}. Stop with make down-<app>, or make down-all first.")
+        started = [r['since'] for r in state['services'].values() if 'since' in r]
+        if started:
+            print(f"Since {age(time.time() - min(started))}. Stop with make down-<app>, or make down-all.")
+
+
+def age(seconds):
+    minutes = max(int(seconds // 60), 1)
+    if minutes < 60:
+        return f"{minutes} minute{'s' if minutes != 1 else ''} ago"
+    hours = minutes // 60
+    return f"{hours} hour{'s' if hours != 1 else ''} ago"
 
 
 def main(argv=None):
@@ -322,7 +330,7 @@ def main(argv=None):
         fcntl.flock(lock, fcntl.LOCK_EX)
         state = read_state()
         if args.command == 'status':
-            print('Requested: ' + (', '.join(state['requests']) or '(none)'))
+            print('Running: ' + (', '.join(state['requests']) or '(none)'))
             for name, record in state['services'].items():
                 print(name + ': ' + ('running' if alive(record) else ('FAILED (orphan children)' if process_groups(record) else 'FAILED')))
             compose('ps', '--all')
