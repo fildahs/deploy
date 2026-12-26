@@ -39,7 +39,9 @@ class BuildTests(unittest.TestCase):
     def test_build_addresses_follow_the_environment(self):
         www = builds('staging')['WWW_WEB_IMAGE']
         self.assertIn('VITE_ACCOUNT_URL=https://fsandcube-account.fildah.com', www)
-        self.assertIn('id=ui_token,env=UI_BUILD_TOKEN', www)
+        self.assertNotIn('id=ui_token,env=UI_BUILD_TOKEN', www)
+        self.assertEqual(www[-1], '/export/context-www')
+        self.assertIn('id=ui_token,env=UI_BUILD_TOKEN', builds('staging')['INDEX_WEB_IMAGE'])
         self.assertIn('VITE_INDEX_URL=https://index.fildah.com', builds('production')['INDEX_WEB_IMAGE'])
         self.assertIn('VITE_BUSINESS_URL=https://stock.fildah.com', builds('production')['INDEX_WEB_IMAGE'])
         for env in release.BRANCH:

@@ -29,10 +29,10 @@ make staging-build      # 16 images loaded locally, the config bundle and stagin
 unchanged reuses its last passing log. The build refuses commits that are not
 pushed, and any change since the gate.
 
-Index and fildah.com's webs install `@fildah/ui` from its private git tag: set
+Index's web installs `@fildah/ui` from its private git tag: set
 `UI_BUILD_TOKEN` (a read-only GitHub token for `fildahs/ui`) for the build;
-BuildKit passes it as a secret, never into a layer. The Account, Stock, Care
-and Console webs build from a context holding only `ui/` and their own repo.
+BuildKit passes it as a secret, never into a layer. The Account, Stock, Care,
+RxChat, Console and fildah.com webs build from a context holding only `ui/` and their own repo.
 
 ## 2. Transfer (owner's go)
 
