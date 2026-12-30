@@ -34,7 +34,7 @@ x-account: &account
   PRIVATE_ROOT: /app/private
 
 x-stock: &stock
-  <<: *django
+  <<: [*django, *ai]
   SECRET_KEY: ${STOCK_SECRET_KEY:?Set STOCK_SECRET_KEY}
   DATABASE_URL: postgres://${POSTGRES_USER:-fildah}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/fildah_stock
   REDIS_URL: redis://redis:6379/3
@@ -44,6 +44,10 @@ x-stock: &stock
   ACCOUNT_SERVICE_CLIENT_ID: ${STOCK_SERVICE_CLIENT_ID:-}
   ACCOUNT_SERVICE_CLIENT_SECRET: ${STOCK_SERVICE_CLIENT_SECRET:-}
   CARE_SERVICE_URL: http://care-api:8000
+  # Consult's assistant: the one provider that may see health text, its model, and questions a day for each pharmacist.
+  STOCK_CHAT_PROVIDER: deepseek
+  STOCK_CHAT_MODEL: deepseek-flash
+  STOCK_CHAT_DAILY: "50"
   PRIVATE_ROOT: /app/private
 
 x-care: &care

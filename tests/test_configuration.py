@@ -139,9 +139,9 @@ class ComposeTests(unittest.TestCase):
             for app in ('ACCOUNT', 'STOCK', 'CARE', 'RXCHAT', 'INDEX', 'WWW'):
                 self.assertTrue(console[f'{app}_ADMIN_URL'].startswith('http://'), app)
 
-    def test_one_ai_key_per_environment_reaches_care_and_rxchat(self):
+    def test_one_ai_key_per_environment_reaches_the_apps_that_chat(self):
         services = config('staging')['services']
-        for name in ('care-api', 'care-worker', 'rxchat-api', 'rxchat-worker'):
+        for name in ('care-api', 'care-worker', 'rxchat-api', 'rxchat-worker', 'stock-api'):
             self.assertEqual(services[name]['environment']['DEEPSEEK_API_KEY'], 'placeholder', name)
         self.assertNotIn('DEEPSEEK_API_KEY', services['account-api']['environment'])
 
