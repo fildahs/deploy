@@ -43,7 +43,8 @@ x-stock: &stock
   ACCOUNT_SERVICE_URL: http://account-api:8000
   ACCOUNT_SERVICE_CLIENT_ID: ${STOCK_SERVICE_CLIENT_ID:-}
   ACCOUNT_SERVICE_CLIENT_SECRET: ${STOCK_SERVICE_CLIENT_SECRET:-}
-  CARE_SERVICE_URL: http://care-api:8000
+  # Blank while Care is paused; Stock then hides what only Care sends.
+  CARE_SERVICE_URL: ${CARE_URL-}
   # Consult's assistant: the one provider that may see health text, its model, and questions a day for each pharmacist.
   STOCK_CHAT_PROVIDER: deepseek
   STOCK_CHAT_MODEL: deepseek-flash
@@ -117,9 +118,10 @@ x-console: &console
   ACCOUNT_SERVICE_CLIENT_SECRET: ${CONSOLE_SERVICE_CLIENT_SECRET:-}
   ACCOUNT_ADMIN_URL: http://account-api:8000
   STOCK_ADMIN_URL: http://stock-api:8000
-  CARE_ADMIN_URL: http://care-api:8000
+  # Blank while an app is paused; the Console then leaves it out.
+  CARE_ADMIN_URL: ${CARE_URL-}
   RXCHAT_ADMIN_URL: http://rxchat-api:8000
-  INDEX_ADMIN_URL: http://index-api:8000
+  INDEX_ADMIN_URL: ${INDEX_URL-}
   WWW_ADMIN_URL: http://www-api:8000
 
 x-www: &www
@@ -134,6 +136,7 @@ x-www: &www
   WWW_SUPPORT_EMAIL: support@fildah.com
   MEDIA_ROOT: /app/media
 
+# Care and Index start only when the release opens them (scripts/release.py, PAUSED).
 services:
   caddy:
     <<: *app
@@ -143,7 +146,14 @@ services:
     volumes:
       - caddy_data:/data
       - caddy_config:/config
-    depends_on: [account-web, stock-web, care-web, rxchat-web, index-web, console-web, www-web]
+    depends_on:
+      account-web: {condition: service_started}
+      stock-web: {condition: service_started}
+      care-web: {condition: service_started, required: false}
+      rxchat-web: {condition: service_started}
+      index-web: {condition: service_started, required: false}
+      console-web: {condition: service_started}
+      www-web: {condition: service_started}
 
   postgres:
     <<: *app
@@ -219,14 +229,16 @@ services:
   # Fildah Care: the patient app; its chat runs RxChat's engine without RAG.
   care-api:
     <<: *app
-    image: ${CARE_API_IMAGE:?Set CARE_API_IMAGE}
+    profiles: [care]
+    image: ${CARE_API_IMAGE:-paused}
     depends_on: [postgres, redis]
     environment: *care
     volumes:
       - care_media:/app/media
   care-worker:
     <<: *app
-    image: ${CARE_WORKER_IMAGE:?Set CARE_WORKER_IMAGE}
+    profiles: [care]
+    image: ${CARE_WORKER_IMAGE:-paused}
     command: celery -A config worker --loglevel=info --concurrency=1
     depends_on: [postgres, redis]
     environment: *care
@@ -234,13 +246,15 @@ services:
       - care_media:/app/media
   care-beat:
     <<: *app
-    image: ${CARE_WORKER_IMAGE:?Set CARE_WORKER_IMAGE}
+    profiles: [care]
+    image: ${CARE_WORKER_IMAGE:-paused}
     command: celery -A config beat --loglevel=info --schedule=/tmp/celerybeat-schedule
     depends_on: [redis]
     environment: *care
   care-web:
     <<: *app
-    image: ${CARE_WEB_IMAGE:?Set CARE_WEB_IMAGE}
+    profiles: [care]
+    image: ${CARE_WEB_IMAGE:-paused}
 
   # RxChat: chat only.
   rxchat-qdrant:
@@ -279,7 +293,8 @@ services:
   # Fildah Index: the global marketplace for health tools.
   index-api:
     <<: *app
-    image: ${INDEX_API_IMAGE:?Set INDEX_API_IMAGE}
+    profiles: [index]
+    image: ${INDEX_API_IMAGE:-paused}
     depends_on: [postgres, redis]
     environment: *index
     volumes:
@@ -287,7 +302,8 @@ services:
       - index_media:/app/media
   index-worker:
     <<: *app
-    image: ${INDEX_API_IMAGE:?Set INDEX_API_IMAGE}
+    profiles: [index]
+    image: ${INDEX_API_IMAGE:-paused}
     command: [celery, -A, config, worker, --concurrency, "1", -n, "fildah-index@%h", -l, info]
     depends_on: [postgres, redis]
     environment: *index
@@ -295,14 +311,16 @@ services:
       - index_media:/app/media
   index-beat:
     <<: *app
-    image: ${INDEX_API_IMAGE:?Set INDEX_API_IMAGE}
+    profiles: [index]
+    image: ${INDEX_API_IMAGE:-paused}
     command: [celery, -A, config, beat, -s, /tmp/celerybeat-schedule, -l, info]
     depends_on: [redis]
     environment: *index
   # Pages render on the server and read index-api directly.
   index-web:
     <<: *app
-    image: ${INDEX_WEB_IMAGE:?Set INDEX_WEB_IMAGE}
+    profiles: [index]
+    image: ${INDEX_WEB_IMAGE:-paused}
     depends_on: [index-api]
     environment:
       UNDER_CONSTRUCTION: ${INDEX_UNDER_CONSTRUCTION:-false}

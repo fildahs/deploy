@@ -11,6 +11,8 @@ APPS = {'account-api', 'account-jobs', 'account-web', 'stock-api', 'stock-emails
         'index-web', 'console-api', 'console-web', 'www-api', 'www-web'}
 STORES = {'caddy', 'postgres', 'redis', 'rxchat-qdrant'}
 SERVICES = {'staging': APPS | STORES | {'cloudflared'}, 'production': APPS | STORES}
+# All of an optional app runs, or none of it.
+OPTIONAL = {app: {name for name in APPS if name.startswith(app + '-')} for app in ('care', 'index')}
 CADDYFILE = {'staging': '/staging/Caddyfile.staging', 'production': '/production/Caddyfile'}
 # RxChat's former standalone volumes, adopted by production as they are.
 ADOPTED = {'rxchat_qdrant', 'rxchat_media'}
@@ -25,7 +27,11 @@ def host_ok(env, host):
 def assert_config(config, env):
     assert config['name'] == PROJECT[env], f'Project must be {PROJECT[env]}'
     services = config['services']
-    assert set(services) == SERVICES[env], 'Unexpected or missing services'
+    paused = {app for app, names in OPTIONAL.items() if not names & set(services)}
+    assert set(services) == SERVICES[env] - {name for app in paused for name in OPTIONAL[app]}, 'Unexpected or missing services'
+    for service, name, app in (('stock-api', 'CARE_SERVICE_URL', 'care'), ('console-api', 'CARE_ADMIN_URL', 'care'), ('console-api', 'INDEX_ADMIN_URL', 'index')):
+        address = '' if app in paused else f'http://{app}-api:8000'
+        assert services[service]['environment'][name] == address, f'{service}: {name} must match whether {app} runs'
     for name, service in services.items():
         assert service.get('container_name') == f'fildah-{env}-{name}', f'{name}: environment-qualified name required'
         if name in APPS:

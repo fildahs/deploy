@@ -20,6 +20,10 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 BRANCH = {'staging': 'staging', 'production': 'main'}
 SOURCES = ('ui', 'account', 'stock', 'care', 'rxchat', 'index', 'console', 'www', 'deploy')
+# Left out of staging and production: not checked, built or started. Remove a name to open that app.
+PAUSED = ('care', 'index')
+OPTIONAL = ('care', 'index')
+OPEN = tuple(repo for repo in SOURCES if repo not in PAUSED)
 SHA_KEYS = {repo: repo.upper() + '_SHA' for repo in SOURCES}
 # variable: (repo, package, Dockerfile folder, target). A folder under web/ that
 # copies ../../ui builds from a workspace context holding just ui/ and that repo.
@@ -67,7 +71,7 @@ def run(args, **kwargs):
 
 def select(env, root=ROOT, require_pushed=False):
     branch, result = BRANCH[env], {}
-    for repo in SOURCES:
+    for repo in OPEN:
         path = root / repo
         if run(['git', 'branch', '--show-current'], cwd=path) != branch:
             raise ValueError(f'{repo}: checkout must be {branch}')
@@ -135,7 +139,7 @@ def gate(env, directory):
     receipt.unlink(missing_ok=True)  # A failed repeat must not keep an old success.
     evidence = {}
     process_env = {**os.environ, **urls(env), 'UNDER_CONSTRUCTION': 'false'}
-    for repo in SOURCES:
+    for repo in OPEN:
         path, checkpoint = directory / f'{repo}.log', directory / f'{repo}.gate.json'
         inputs = gate_inputs(env, repo, sources)
         if reusable(checkpoint, inputs, path):
@@ -165,7 +169,7 @@ def require_receipt(env, directory, sources):
     if (receipt.get('environment') != env or receipt['sources'] != sources or receipt['makefiles_sha256'] != fingerprint()
             or receipt['build_urls'] != urls(env)):
         raise ValueError('Gate receipt does not match the environment, selected commits, Makefiles and build URLs')
-    for repo in SOURCES:
+    for repo in OPEN:
         if hashlib.sha256((directory / f'{repo}.log').read_bytes()).hexdigest() != receipt['logs'][repo]:
             raise ValueError(f'{repo}: gate log changed since verification')
 
@@ -176,6 +180,8 @@ def tag(env, package):
 
 def build_commands(env, sources, export):
     for variable, (repo, package, folder, target) in IMAGES.items():
+        if repo in PAUSED:
+            continue
         args = ['docker', 'buildx', 'build', '--platform', 'linux/amd64', '--load',
                 '--tag', tag(env, package), '--label', f'com.fildah.environment={env}',
                 '--label', f'org.opencontainers.image.revision={sources[repo]}',
@@ -199,7 +205,7 @@ def build_commands(env, sources, export):
 
 def export_sources(sources, export):
     """Committed files only: ignored env files and installed packages never enter a context."""
-    for repo in SOURCES:
+    for repo in OPEN:
         dest = export / repo
         dest.mkdir()
         archive = export / f'{repo}.tar'
@@ -207,11 +213,18 @@ def export_sources(sources, export):
         with tarfile.open(archive) as source:
             source.extractall(dest, filter='data')
         archive.unlink()
-    for repo in WORKSPACE_CONTEXT:
+    for repo in WORKSPACE_CONTEXT - set(PAUSED):
         context = export / f'context-{repo}'
         context.mkdir()
         shutil.copytree(export / 'ui', context / 'ui')
         shutil.copytree(export / repo, context / repo)
+
+
+def opened():
+    """What Compose reads from the release file to start the optional apps and give out their addresses."""
+    apps = [app for app in OPTIONAL if app not in PAUSED]
+    return {'COMPOSE_PROFILES': ','.join(apps),
+            **{f'{app.upper()}_URL': f'http://{app}-api:8000' if app in apps else '' for app in OPTIONAL}}
 
 
 def bundle_files(env):
@@ -222,10 +235,10 @@ def bundle_files(env):
 def build(env, directory):
     sources = select(env, require_pushed=True)
     require_receipt(env, directory, sources)
-    if not os.environ.get('UI_BUILD_TOKEN'):
+    if any(IMAGES[image][0] in OPEN for image in UI_TOKEN) and not os.environ.get('UI_BUILD_TOKEN'):
         raise ValueError('Set UI_BUILD_TOKEN for private @fildah/ui dependency access (BuildKit secret)')
     (directory / f'{env}.release').unlink(missing_ok=True)
-    release = {SHA_KEYS[repo]: sha for repo, sha in sources.items()}
+    release = {**{SHA_KEYS[repo]: sha for repo, sha in sources.items()}, **opened()}
     with tempfile.TemporaryDirectory(prefix=f'fildah-{env}-') as temp:
         export = Path(temp)
         export_sources(sources, export)

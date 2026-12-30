@@ -15,14 +15,16 @@ ROOT = Path(__file__).resolve().parents[1]
 SELECTED = {repo: 'a' * 40 for repo in release.SOURCES}
 
 
-def builds(env):
-    return {name: args for name, _, args in release.build_commands(env, SELECTED, Path('/export'))}
+def builds(env, paused=()):
+    with patch.object(release, 'PAUSED', paused):
+        return {name: args for name, _, args in release.build_commands(env, SELECTED, Path('/export'))}
 
 
 class BuildTests(unittest.TestCase):
     def test_sixteen_local_images_per_environment(self):
         for env in release.BRANCH:
-            commands = list(release.build_commands(env, SELECTED, Path('/export')))
+            with patch.object(release, 'PAUSED', ()):
+                commands = list(release.build_commands(env, SELECTED, Path('/export')))
             self.assertEqual(len(commands), 16)
             for variable, tag, args in commands:
                 with self.subTest(env=env, image=variable):
@@ -31,6 +33,14 @@ class BuildTests(unittest.TestCase):
                     self.assertNotIn('--push', args)
                     self.assertIn(f'com.fildah.environment={env}', args)
                     self.assertIn('linux/amd64', args)
+
+    def test_paused_apps_are_not_checked_or_built(self):
+        self.assertEqual(release.PAUSED, ('care', 'index'))
+        self.assertEqual(set(release.SOURCES) - set(release.OPEN), set(release.PAUSED))
+        built = builds('production', release.PAUSED)
+        self.assertEqual({name for name in release.IMAGES if name not in built},
+                         {'CARE_API_IMAGE', 'CARE_WORKER_IMAGE', 'CARE_WEB_IMAGE', 'INDEX_API_IMAGE', 'INDEX_WEB_IMAGE'})
+        self.assertEqual(release.opened(), {'COMPOSE_PROFILES': '', 'CARE_URL': '', 'INDEX_URL': ''})
 
     def test_validator_and_builder_name_the_same_images(self):
         self.assertEqual({key: value[0] for key, value in VALIDATED.items()},
@@ -92,7 +102,7 @@ class GateTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     release.require_receipt('staging', directory, SELECTED)
                 receipt.write_text(json.dumps(data))
-                (directory / 'care.log').write_text('tampered')
+                (directory / 'stock.log').write_text('tampered')
                 with self.assertRaises(ValueError):
                     release.require_receipt('staging', directory, SELECTED)
 
@@ -140,7 +150,7 @@ class VpsScriptTests(unittest.TestCase):
 
 
 class ValidationTests(unittest.TestCase):
-    def artifact(self, env, directory, extra=None):
+    def artifact(self, env, directory, extra=None, paused=release.PAUSED):
         bundle, manifest = directory / 'config.tar', directory / 'release'
         caddy = 'Caddyfile.staging' if env == 'staging' else 'Caddyfile'
         with tarfile.open(bundle, 'w') as archive:
@@ -151,8 +161,12 @@ class ValidationTests(unittest.TestCase):
                 archive.addfile(member, io.BytesIO(b'x'))
             if extra:
                 archive.addfile(extra)
-        data = {key: 'a' * 40 for key in release.SHA_KEYS.values()}
-        for variable, (_, package, _, _) in release.IMAGES.items():
+        data = {key: 'a' * 40 for repo, key in release.SHA_KEYS.items() if repo not in paused}
+        with patch.object(release, 'PAUSED', paused):
+            data.update(release.opened())
+        for variable, (repo, package, _, _) in release.IMAGES.items():
+            if repo in paused:
+                continue
             data[variable] = release.tag(env, package)
             data[variable + '_ID'] = 'sha256:' + 'b' * 64
         data['CONFIG_SHA256'] = hashlib.sha256(bundle.read_bytes()).hexdigest()
@@ -164,6 +178,15 @@ class ValidationTests(unittest.TestCase):
             validate('staging', *self.artifact('staging', Path(temp)))
             with self.assertRaises(SystemExit):
                 validate('production', *self.artifact('staging', Path(temp)))
+
+    def test_a_release_carries_exactly_the_apps_it_opens(self):
+        with tempfile.TemporaryDirectory() as temp:
+            for paused in ((), ('care',), ('index',), ('care', 'index')):
+                validate('staging', *self.artifact('staging', Path(temp), paused=paused))
+            bundle, manifest = self.artifact('staging', Path(temp))
+            manifest.write_text(manifest.read_text().replace('COMPOSE_PROFILES=', 'COMPOSE_PROFILES=care'))
+            with self.assertRaises(SystemExit):
+                validate('staging', bundle, manifest)
 
     def test_refuses_foreign_images_invalid_ids_and_duplicate_fields(self):
         with tempfile.TemporaryDirectory() as temp:

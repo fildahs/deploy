@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 import uuid
 
 from scripts.assert_config import assert_config
@@ -21,22 +22,25 @@ def run(*args, env=None):
     return subprocess.check_output(args, cwd=ROOT, env=env, text=True, stderr=subprocess.PIPE)
 
 
-def placeholder_env(env, directory):
+def placeholder_env(env, directory, paused=()):
     """Every env.sample name with a placeholder, plus this environment's images."""
     names = re.findall(r'^([A-Z_][A-Z0-9_]*)=', (ROOT / 'env.sample').read_text(), re.M)
     values = {name: 'placeholder' for name in names}
     values.update(STAGING_NETWORK_CIDR='172.30.90.0/24', ACCOUNT_OIDC_KEY_FILE=str(directory / 'oidc.pem'))
     (directory / 'oidc.pem').write_text('placeholder')
-    for variable, (_, package, _, _) in release.IMAGES.items():
-        values[variable] = release.tag(env, package)
+    for variable, (repo, package, _, _) in release.IMAGES.items():
+        if repo not in paused:
+            values[variable] = release.tag(env, package)
+    with patch.object(release, 'PAUSED', paused):
+        values.update(release.opened())
     path = directory / f'{env}.env'
     path.write_text(''.join(f'{key}={value}\n' for key, value in values.items()))
     return path
 
 
-def config(env):
+def config(env, paused=()):
     with tempfile.TemporaryDirectory() as directory:
-        env_file = placeholder_env(env, Path(directory))
+        env_file = placeholder_env(env, Path(directory), paused)
         return json.loads(run('docker', 'compose', '--project-directory', str(ROOT), '-p', PROJECT[env],
                               '-f', str(ROOT / 'compose.yml'), '-f', str(ROOT / env / f'compose.{env}.yml'),
                               '--env-file', str(env_file), 'config', '--format', 'json', env=SAFE_ENV))
@@ -77,6 +81,28 @@ class ComposeTests(unittest.TestCase):
         for env in PROJECT:
             with self.subTest(env=env):
                 assert_config(config(env), env)
+
+    def test_a_paused_app_leaves_out_all_of_itself_and_nothing_else(self):
+        for env in PROJECT:
+            everything = config(env)
+            for paused in (release.PAUSED, ('care',), ('index',)):
+                with self.subTest(env=env, paused=paused):
+                    data = config(env, paused)
+                    assert_config(data, env)
+                    gone = {name for name in everything['services'] if name.split('-')[0] in paused}
+                    self.assertEqual(len(gone), 4 * len(paused))
+                    self.assertEqual(set(everything['services']) - set(data['services']), gone)
+                    self.assertEqual(data['services']['stock-api']['environment']['CARE_SERVICE_URL'], '' if 'care' in paused else 'http://care-api:8000')
+
+    def test_an_app_cannot_run_in_part_or_with_the_wrong_address(self):
+        data = config('staging')
+        del data['services']['care-worker']
+        with self.assertRaises(AssertionError):
+            assert_config(data, 'staging')
+        data = config('staging', ('care',))
+        data['services']['console-api']['environment']['CARE_ADMIN_URL'] = 'http://care-api:8000'
+        with self.assertRaises(AssertionError):
+            assert_config(data, 'staging')
 
     def test_staging_check_refuses_ports_foreign_networks_images_pulls_and_hosts(self):
         data = config('staging')
@@ -294,4 +320,4 @@ class EnvNamesTests(unittest.TestCase):
         read = set(re.findall(r'\$\{([A-Z_][A-Z0-9_]*)', text))
         images = set(release.IMAGES)
         sample = set(re.findall(r'^([A-Z_][A-Z0-9_]*)=', (ROOT / 'env.sample').read_text(), re.M))
-        self.assertEqual(read - images - {'ACCOUNT_OIDC_KEY_FILE'} - sample, set())
+        self.assertEqual(read - images - {'ACCOUNT_OIDC_KEY_FILE'} - set(release.opened()) - sample, set())

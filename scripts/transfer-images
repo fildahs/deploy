@@ -12,6 +12,6 @@ bundle="$(realpath "$3")"
 release="$(realpath "$4")"
 python3 "$(dirname "${BASH_SOURCE[0]}")/validate_release.py" "$env_name" "$bundle" "$release" --check-images
 mapfile -t images < <(sed -n '/^[A-Z_]*_IMAGE=/s/^[^=]*=//p' "$release")
-[[ ${#images[@]} = 16 ]]
+[[ ${#images[@]} -gt 0 ]]
 docker save "${images[@]}" | gzip -1 | ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$target" \
   "flock -n /srv/fildah/$env_name/.rollout.lock docker load"

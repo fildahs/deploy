@@ -22,6 +22,8 @@ IMAGES = {
     'CONSOLE_API_IMAGE': ('console-api', 'CONSOLE'), 'CONSOLE_WEB_IMAGE': ('console-web', 'CONSOLE'),
     'WWW_API_IMAGE': ('www-api', 'WWW'), 'WWW_WEB_IMAGE': ('www-web', 'WWW'),
 }
+# Apps a release may leave out; COMPOSE_PROFILES names those it opens.
+OPTIONAL = ('CARE', 'INDEX')
 SCRIPTS = {'scripts/assert_config.py', 'scripts/rollout', 'scripts/validate_release.py', 'scripts/refresh-collation', 'scripts/transfer_stores.py', 'scripts/transfer_redis.py'}
 
 
@@ -37,12 +39,19 @@ def validate(env, bundle, release, check_images=False):
         if key in values:
             raise SystemExit('Duplicate release field')
         values[key] = value
-    if set(values) != {s + '_SHA' for s in SOURCES} | set(IMAGES) | {key + '_ID' for key in IMAGES} | {'CONFIG_SHA256'}:
+    opened = [app.upper() for app in values.get('COMPOSE_PROFILES', '').split(',') if app]
+    if not set(opened) <= set(OPTIONAL) or any(
+            values.get(app + '_URL') != (f'http://{app.lower()}-api:8000' if app in opened else '') for app in OPTIONAL):
+        raise SystemExit('Unknown optional app or wrong address')
+    sources = [source for source in SOURCES if source not in OPTIONAL or source in opened]
+    images = {key: value for key, value in IMAGES.items() if value[1] in sources}
+    if set(values) != ({s + '_SHA' for s in sources} | set(images) | {key + '_ID' for key in images}
+                       | {app + '_URL' for app in OPTIONAL} | {'COMPOSE_PROFILES', 'CONFIG_SHA256'}):
         raise SystemExit('Unexpected or missing release fields')
-    for source in SOURCES:
+    for source in sources:
         if not re.fullmatch('[0-9a-f]{40}', values[source + '_SHA']):
             raise SystemExit('Invalid source SHA')
-    for key, (package, source) in IMAGES.items():
+    for key, (package, source) in images.items():
         if values[key] != f'fildah-{env}/{package}:current' or not re.fullmatch('sha256:[0-9a-f]{64}', values[key + '_ID']):
             raise SystemExit(f'Release images must be local {env} tags with exact image IDs')
         if check_images:
