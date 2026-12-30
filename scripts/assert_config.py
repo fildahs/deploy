@@ -6,7 +6,7 @@ import json
 import sys
 
 PROJECT = {'staging': 'staging', 'production': 'deploy'}
-APPS = {'account-api', 'account-web', 'stock-api', 'stock-web', 'care-api', 'care-worker', 'care-beat', 'care-web',
+APPS = {'account-api', 'account-web', 'stock-api', 'stock-emails', 'stock-web', 'care-api', 'care-worker', 'care-beat', 'care-web',
         'rxchat-api', 'rxchat-worker', 'rxchat-beat', 'rxchat-web', 'index-api', 'index-worker', 'index-beat',
         'index-web', 'console-api', 'console-web', 'www-api', 'www-web'}
 STORES = {'caddy', 'postgres', 'redis', 'rxchat-qdrant'}

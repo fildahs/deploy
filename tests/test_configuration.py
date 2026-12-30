@@ -145,6 +145,15 @@ class ComposeTests(unittest.TestCase):
             self.assertEqual(services[name]['environment']['DEEPSEEK_API_KEY'], 'placeholder', name)
         self.assertNotIn('DEEPSEEK_API_KEY', services['account-api']['environment'])
 
+    def test_owners_emails_run_beside_the_stock_api_from_its_image(self):
+        for env in PROJECT:
+            services = config(env)['services']
+            api, emails = services['stock-api'], services['stock-emails']
+            self.assertEqual(emails['image'], api['image'])
+            self.assertEqual(emails['command'], ['python', 'manage.py', 'send_emails', '--every', '300'])
+            self.assertEqual(emails['environment'], api['environment'])
+            self.assertEqual(emails['environment']['BREVO_API_KEY'], 'placeholder')
+
     def test_the_account_is_the_only_payment_gateway(self):
         for env in PROJECT:
             services = config(env)['services']

@@ -35,10 +35,15 @@ services:
     container_name: fildah-production-stock-api
     mem_limit: 512m
     cpus: 0.5
-    environment:
+    environment: &stock-production
       <<: *origins
       STOCK_PUBLIC_ORIGIN: https://stock.fildah.com
       ALLOWED_HOSTS: stock.fildah.com,stock-api
+  stock-emails:
+    container_name: fildah-production-stock-emails
+    mem_limit: 192m
+    cpus: 0.25
+    environment: *stock-production
   stock-web:
     container_name: fildah-production-stock-web
     mem_limit: 64m

@@ -49,6 +49,8 @@ x-stock: &stock
   STOCK_CHAT_MODEL: deepseek-flash
   STOCK_CHAT_DAILY: "50"
   PRIVATE_ROOT: /app/private
+  STOCK_EMAIL_FROM: no-reply@fildah.com
+  STOCK_EMAIL_REPLY_TO: support@fildah.com
 
 x-care: &care
   <<: [*django, *ai]
@@ -195,6 +197,13 @@ services:
     volumes:
       # Licences and prescriptions; never served by the web image.
       - stock_private:/app/private
+  # Owners' daily summary and licence reminders, looked at every five minutes.
+  stock-emails:
+    <<: *app
+    image: ${STOCK_API_IMAGE:?Set STOCK_API_IMAGE}
+    command: python manage.py send_emails --every 300
+    depends_on: [postgres, redis]
+    environment: *stock
   stock-web:
     <<: *app
     image: ${STOCK_WEB_IMAGE:?Set STOCK_WEB_IMAGE}

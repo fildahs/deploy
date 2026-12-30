@@ -58,6 +58,14 @@ services:
       <<: *origins
       STOCK_PUBLIC_ORIGIN: https://fsandcube-stock.fildah.com
       ALLOWED_HOSTS: fsandcube-stock.fildah.com,stock-api
+  stock-emails:
+    container_name: fildah-staging-stock-emails
+    <<: *staging
+    mem_limit: 192m
+    environment:
+      <<: *origins
+      STOCK_PUBLIC_ORIGIN: https://fsandcube-stock.fildah.com
+      ALLOWED_HOSTS: fsandcube-stock.fildah.com,stock-api
   stock-web:
     container_name: fildah-staging-stock-web
     <<: *staging

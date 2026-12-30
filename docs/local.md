@@ -15,7 +15,7 @@ Qdrant on 6343, using the existing RxChat Qdrant volume.
 | rxchat | 8003 / 5173 | worker and scheduler | Account |
 | care | 8004 / 5174 | worker and scheduler | Account; Stock only for connected Find actions |
 | index | 8005 / 5175 | worker and scheduler | Account |
-| stock | 8006 / 5176 | none | Account |
+| stock | 8006 / 5176 | none; `make stock-emails` sends the owners' emails that are due, for real when there is a Brevo key | Account |
 
 ## Lifecycle
 
