@@ -35,6 +35,10 @@ The apps share one Postgres (a database each: `fildah_account`, `fildah_stock`,
 Caddy refuses `/api/admin/` on every host: only `console-api` reaches it,
 inside the network. `auth.fildah.com` redirects to the Account.
 
+**Fildah Care and Fildah Index are paused.** They run only on a developer's
+computer; staging and production do not check, build or start them. See
+"Opening a paused app" in [docs/releases.md](docs/releases.md).
+
 ## Env files
 
 `deploy/staging/.env` is the one file for staging **and** local: the root

@@ -16,12 +16,12 @@ that need the owner's go each time (SSH and deploy are approval gates).
 
 From the workspace root, with every repo (`ui`, `account`, `stock`, `care`,
 `rxchat`, `index`, `console`, `www`, `deploy`) on the environment's branch,
-clean and fetched:
+clean and fetched (a paused app's repo is skipped):
 
 ```sh
 make staging-plan       # the commits and build commands, nothing run
 make staging-gate       # each repo's checks; logs and a receipt in .local/release/staging/
-make staging-build      # 16 images loaded locally, the config bundle and staging.release
+make staging-build      # 11 images loaded locally (16 with Care and Index), the config bundle and staging.release
 ```
 
 `production-plan`, `production-gate` and `production-build` do the same from
@@ -29,7 +29,7 @@ make staging-build      # 16 images loaded locally, the config bundle and stagin
 unchanged reuses its last passing log. The build refuses commits that are not
 pushed, and any change since the gate.
 
-Index's web installs `@fildah/ui` from its private git tag: set
+When Index is open, its web installs `@fildah/ui` from its private git tag: set
 `UI_BUILD_TOKEN` (a read-only GitHub token for `fildahs/ui`) for the build;
 BuildKit passes it as a secret, never into a layer. The Account, Stock, Care,
 RxChat, Console and fildah.com webs build from a context holding only `ui/` and their own repo.
@@ -85,11 +85,25 @@ docker compose -p staging -f compose.yml -f staging/compose.staging.yml --env-fi
 cd /srv/fildah/production && scripts/compose-production ps
 ```
 
+## Opening a paused app
+
+Care and Index are paused: `PAUSED` in `scripts/release.py` names them. Their
+code, databases and volumes are kept. To open one:
+
+1. Remove its name from `PAUSED` and commit. The next release checks, builds and
+   starts it, and gives its address to Stock and the Console by itself.
+2. Fill its client names in the environment, register it with the Account (below)
+   and add its DNS or tunnel address.
+3. In the Console, set its product on fildah.com from "Coming soon" to live.
+
+Until then Stock hides the screens that need Care, and the Console hides both apps.
+
 ## First staging rollout
 
 1. Fill the staging env's missing names (`scripts/env-names-diff staging`):
    the `*_ACCOUNT_CLIENT_*` and `*_SERVICE_CLIENT_*` pairs come from the staging
    Account after it first starts:
+   Skip `care` and `index` while they are paused.
    - `register_product <app>` for `stock`, `care`, `rxchat`, `index`, `console`
      (`--unlisted --always-code` for the Console) with
      `https://fsandcube-<app>.fildah.com/api/auth/callback/`,

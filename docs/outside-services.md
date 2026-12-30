@@ -6,8 +6,8 @@ Settings outside this repo that deploy-1 needs, from each app's code.
 
 | | Staging (+ local) | Production |
 | --- | --- | --- |
-| DNS / tunnel | Add `fsandcube-rxchat` to the tunnel with an Access rule like the others. Remove `fsandcube-auth`, `fsandcube-business`, `fsandcube-api`. | Add `account`, `stock`, `care` (A records to the VPS, proxied). Keep `auth` (Caddy redirects it to the Account). Remove `api` once nothing calls it. |
-| Access | Owner and testers on all seven `fsandcube-*` hosts. Paystack needs an Access bypass for exactly the Account's webhook path below. | none |
+| DNS / tunnel | Add `fsandcube-rxchat` to the tunnel with an Access rule like the others. Remove `fsandcube-auth`, `fsandcube-business`, `fsandcube-api`. | Add `account` and `stock` (A records to the VPS, proxied). Keep `auth` (Caddy redirects it to the Account). Remove `api` once nothing calls it. Add `care` and `index` only when they are opened. |
+| Access | Owner and testers on every open `fsandcube-*` host. Paystack needs an Access bypass for exactly the Account's webhook path below. | none |
 
 ## Google sign-in (one client per environment, owned by the Account)
 
