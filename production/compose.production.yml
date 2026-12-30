@@ -22,11 +22,16 @@ services:
     container_name: fildah-production-account-api
     mem_limit: 512m
     cpus: 0.5
-    environment:
+    environment: &account-production
       <<: *origins
       ACCOUNT_PUBLIC_ORIGIN: https://account.fildah.com
       # Service names: the other apps call it inside the network.
       ALLOWED_HOSTS: account.fildah.com,account-api
+  account-jobs:
+    container_name: fildah-production-account-jobs
+    mem_limit: 192m
+    cpus: 0.25
+    environment: *account-production
   account-web:
     container_name: fildah-production-account-web
     mem_limit: 64m

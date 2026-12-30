@@ -218,7 +218,7 @@ rm -f "$backup/config.json.tmp"
 python3 - "$project" <<'PY'
 import pathlib, subprocess, sys
 values = dict(line.split('=', 1) for line in pathlib.Path('.release').read_text().splitlines())
-images = {'stock-emails': 'STOCK_API', 'care-beat': 'CARE_WORKER', 'rxchat-beat': 'RXCHAT_WORKER', 'index-worker': 'INDEX_API', 'index-beat': 'INDEX_API'}
+images = {'account-jobs': 'ACCOUNT_API', 'stock-emails': 'STOCK_API', 'care-beat': 'CARE_WORKER', 'rxchat-beat': 'RXCHAT_WORKER', 'index-worker': 'INDEX_API', 'index-beat': 'INDEX_API'}
 ids = subprocess.check_output(['docker', 'ps', '-q', '--filter', f'label=com.docker.compose.project={sys.argv[1]}'], text=True).split()
 rows = subprocess.check_output(['docker', 'inspect', '--format', '{{.Image}} {{index .Config.Labels "com.docker.compose.service"}}', *ids], text=True).splitlines()
 for row in rows:

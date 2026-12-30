@@ -45,6 +45,14 @@ services:
       ACCOUNT_PUBLIC_ORIGIN: https://fsandcube-account.fildah.com
       # Service names: the other apps call it inside the network.
       ALLOWED_HOSTS: fsandcube-account.fildah.com,account-api
+  account-jobs:
+    container_name: fildah-staging-account-jobs
+    <<: *staging
+    mem_limit: 192m
+    environment:
+      <<: *origins
+      ACCOUNT_PUBLIC_ORIGIN: https://fsandcube-account.fildah.com
+      ALLOWED_HOSTS: fsandcube-account.fildah.com,account-api
   account-web:
     container_name: fildah-staging-account-web
     <<: *staging

@@ -154,12 +154,21 @@ class ComposeTests(unittest.TestCase):
             self.assertEqual(emails['environment'], api['environment'])
             self.assertEqual(emails['environment']['BREVO_API_KEY'], 'placeholder')
 
+    def test_plan_charges_run_beside_the_account_api_from_its_image(self):
+        for env in PROJECT:
+            services = config(env)['services']
+            api, jobs = services['account-api'], services['account-jobs']
+            self.assertEqual(jobs['image'], api['image'])
+            self.assertEqual(jobs['command'], ['python', 'manage.py', 'run_payments', '--every', '300'])
+            self.assertEqual(jobs['environment'], api['environment'])
+            self.assertEqual(jobs['secrets'], api['secrets'])
+
     def test_the_account_is_the_only_payment_gateway(self):
         for env in PROJECT:
             services = config(env)['services']
             self.assertEqual(services['account-api']['environment']['PAYSTACK_SECRET_KEY'], 'placeholder')
             for name, service in services.items():
-                if name != 'account-api':
+                if name not in ('account-api', 'account-jobs'):
                     self.assertFalse((service.get('environment') or {}).get('PAYSTACK_SECRET_KEY'), (env, name))
 
     def test_rxchat_uses_shared_stores_with_its_own_namespaces(self):

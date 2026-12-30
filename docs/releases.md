@@ -104,6 +104,14 @@ cd /srv/fildah/production && scripts/compose-production ps
    `make www-seed`'s `seed_content` through `www-api`.
 4. Sign in through the Account on all seven hosts.
 
+## Before the first release with shop plans
+
+The Account migration `payments.0002_shop_plans` deletes every old plan row, because
+those were kept by shop name; payments and the ledger stay. Count them first with
+`manage.py shell -c "from apps.payments.models import Plan; print(Plan.objects.count())"`
+and tell the owner if any was paid for. `account-jobs` charges saved cards as soon
+as it starts, so check the provider key and `stock_plan_price` before the rollout.
+
 ## Upgrading a checkout that used the company-site name `site`
 
 The company-site repository is now `www` (`fildahs/www`), its services are

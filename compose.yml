@@ -182,6 +182,14 @@ services:
       - account_media:/app/media
       # Professional licences; never served by the web image.
       - account_private:/app/private
+  # Monthly plan charges, late payments and price notices, looked at every five minutes.
+  account-jobs:
+    <<: *app
+    image: ${ACCOUNT_API_IMAGE:?Set ACCOUNT_API_IMAGE}
+    command: python manage.py run_payments --every 300
+    depends_on: [postgres, redis]
+    environment: *account
+    secrets: [account_oidc_key]
   account-web:
     <<: *app
     image: ${ACCOUNT_WEB_IMAGE:?Set ACCOUNT_WEB_IMAGE}

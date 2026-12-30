@@ -22,7 +22,7 @@ Seven apps, each with its own address, database and `/api`:
 | App | Services | Staging | Production |
 | --- | --- | --- | --- |
 | fildah.com | `www-api`, `www-web` | fsandcube-www | www.fildah.com |
-| Fildah Account | `account-api`, `account-web` | fsandcube-account | account.fildah.com |
+| Fildah Account | `account-api`, `account-jobs`, `account-web` | fsandcube-account | account.fildah.com |
 | Fildah Stock | `stock-api`, `stock-emails`, `stock-web` | fsandcube-stock | stock.fildah.com |
 | Fildah Care | `care-api`, `care-worker`, `care-beat`, `care-web` | fsandcube-care | care.fildah.com |
 | RxChat | `rxchat-api`, `-worker`, `-beat`, `-web`, `-qdrant` | fsandcube-rxchat | rxchat.fildah.com |
