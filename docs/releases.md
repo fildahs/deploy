@@ -147,7 +147,7 @@ without it. From the workspace root, for staging and then production:
 
 To replace a key: make it in a spare file with `--env-file`, release the web with both halves, wait until devices have
 updated (they look every hour), then change the server's key and roll out. Take the old half out a week later.
-The first release adds `counter.0001_counters` and `inventory.0023_counters`; both only add. Counters must connect once after it
+The first release adds `counter.0001_counters`, `counter.0002_device_key` and `inventory.0023_counters`, all to new tables or columns. Counters must connect once after it
 before they can sell offline.
 
 ## Upgrading a checkout that used the company-site name `site`
