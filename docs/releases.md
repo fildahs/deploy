@@ -109,7 +109,7 @@ Until then Stock hides the screens that need Care, and the Console hides both ap
      `https://fsandcube-<app>.fildah.com/api/auth/callback/`,
      `/api/auth/signed-out/` and backchannel
      `http://<app>-api:8000/api/auth/backchannel-logout/`.
-   - `register_service`: `stock` (`plan.read care.notify care.share`), `care`
+   - `register_service`: `stock` (`plan.read plan.pay care.notify care.share`), `care`
      (`directory ledger.care`), `rxchat`, `index` and `www` (`token.check`),
      `console` (`admin.account admin.stock admin.care admin.rxchat admin.index admin.www`).
 2. Copy `deploy/staging/.env` to `/srv/fildah/staging/.env` (0600) and an RSA
@@ -123,7 +123,12 @@ Until then Stock hides the screens that need Care, and the Console hides both ap
 The Account migration `payments.0002_shop_plans` deletes every old plan row, because
 those were kept by shop name; payments and the ledger stay. Count them first with
 `manage.py shell -c "from apps.payments.models import Plan; print(Plan.objects.count())"`
-and tell the owner if any was paid for. `account-jobs` charges saved cards as soon
+and tell the owner if any was paid for. `payments.0004_subscriptions` then puts each
+owner's shops on one subscription. Shops that renewed on another card stop renewing until
+their owner agrees to the shared one. `payments.0005_one_debit` goes with it. Give Stock's service client `plan.pay` before Stock
+goes out, or nobody can subscribe there (without `--new-secret` its secret stays):
+`manage.py register_service stock --scope plan.read --scope plan.pay --scope care.notify --scope care.share`
+in `account-api`. `account-jobs` charges saved cards as soon
 as it starts, so check the provider key and `stock_plan_price` before the rollout.
 
 ## Upgrading a checkout that used the company-site name `site`
