@@ -133,7 +133,8 @@ Console together. Give Stock's service client `plan.pay` before Stock
 goes out, or nobody can subscribe there (without `--new-secret` its secret stays):
 `manage.py register_service stock --scope plan.read --scope plan.pay --scope care.notify --scope care.share`
 in `account-api`. `account-jobs` charges saved cards as soon
-as it starts, so check the provider key and `stock_plan_price` before the rollout.
+as it starts, so check the provider key before the rollout. `stock_plan_price` is ₦10,000 until the Console
+saves another, so Stock subscriptions are on from the start; save 0 there first to keep them off.
 
 ## Stock's offline key
 
