@@ -125,11 +125,30 @@ those were kept by shop name; payments and the ledger stay. Count them first wit
 `manage.py shell -c "from apps.payments.models import Plan; print(Plan.objects.count())"`
 and tell the owner if any was paid for. `payments.0004_subscriptions` then puts each
 owner's shops on one subscription. Shops that renewed on another card stop renewing until
-their owner agrees to the shared one. `payments.0005_one_debit` goes with it. Give Stock's service client `plan.pay` before Stock
+their owner agrees to the shared one. `payments.0005_one_debit` goes with it.
+`payments.0006_any_product` moves each saved card to its person, renames `stock_reminder_days` and
+`stock_last_reminder_days` to `reminder_days` and `last_reminder_days` with their values, and renames the plan's
+shop columns. It changes the addresses and names Stock and the Console use, so release the Account, Stock and the
+Console together. Give Stock's service client `plan.pay` before Stock
 goes out, or nobody can subscribe there (without `--new-secret` its secret stays):
 `manage.py register_service stock --scope plan.read --scope plan.pay --scope care.notify --scope care.share`
 in `account-api`. `account-jobs` charges saved cards as soon
 as it starts, so check the provider key and `stock_plan_price` before the rollout.
+
+## Stock's offline key
+
+`STOCK_PASS_KEY` signs the pass that lets a counter sell offline. One for each environment, and Stock does not start
+without it. From the workspace root, for staging and then production:
+
+1. `make stock-manage STOCK_ARGS="pass_key --env-file $PWD/deploy/staging/.env"` (then `production`) writes the key without showing it and
+   prints the public half. Copy the `.env` to the server as usual.
+2. Put the public half under that address in `stock/web/src/lib/passKeys.ts`, commit and release. `release.py build` refuses an address with none.
+3. After the rollout, `manage.py pass_key` in `stock-api` prints the public half in use. It must be the one in that file.
+
+To replace a key: make it in a spare file with `--env-file`, release the web with both halves, wait until devices have
+updated (they look every hour), then change the server's key and roll out. Take the old half out a week later.
+The first release adds `counter.0001_counters` and `inventory.0023_counters`; both only add. Counters must connect once after it
+before they can sell offline.
 
 ## Upgrading a checkout that used the company-site name `site`
 

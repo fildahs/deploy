@@ -36,6 +36,7 @@ x-account: &account
 x-stock: &stock
   <<: [*django, *ai]
   SECRET_KEY: ${STOCK_SECRET_KEY:?Set STOCK_SECRET_KEY}
+  STOCK_PASS_KEY: ${STOCK_PASS_KEY:?Set STOCK_PASS_KEY}
   DATABASE_URL: postgres://${POSTGRES_USER:-fildah}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/fildah_stock
   REDIS_URL: redis://redis:6379/3
   ACCOUNT_CLIENT_ID: ${STOCK_ACCOUNT_CLIENT_ID:-}

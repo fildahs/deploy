@@ -57,6 +57,20 @@ class BuildTests(unittest.TestCase):
         for env in release.BRANCH:
             self.assertTrue(all(url.startswith(release.HOSTS[env].split('{')[0]) for url in release.urls(env).values()))
 
+    def test_a_release_needs_the_public_key_of_its_own_address(self):
+        half = "{ x: '" + 'a' * 43 + "', y: '" + 'b' * 43 + "' }"
+        text = "export const PASS_KEYS = {\n  localhost: LOCAL,\n  'fsandcube-stock.fildah.com': {\n    'abcdefgh': %s,\n  },\n  'stock.fildah.com': {},\n}\n" % half
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / release.PASS_KEYS
+            path.parent.mkdir(parents=True)
+            path.write_text(text)
+            release.require_pass_key('staging', Path(folder))
+            with self.assertRaisesRegex(ValueError, 'no public key for stock.fildah.com'):
+                release.require_pass_key('production', Path(folder))
+            path.write_text(text.replace("'fsandcube-stock.fildah.com': {\n    'abcdefgh': %s,\n  }" % half, "'fsandcube-stock.fildah.com': {}"))
+            with self.assertRaises(ValueError):
+                release.require_pass_key('staging', Path(folder))
+
     def test_workers_use_their_targets_and_vite_webs_build_from_ui_and_their_repo(self):
         args = builds('staging')
         self.assertEqual(args['CARE_WORKER_IMAGE'][args['CARE_WORKER_IMAGE'].index('--target') + 1], 'worker')

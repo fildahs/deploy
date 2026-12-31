@@ -59,6 +59,7 @@ BUILD_ARGS = {
                        'VITE_STOCK_URL', 'VITE_INDEX_URL'),
 }
 MAKEFILES = (ROOT / 'Makefile',)
+PASS_KEYS = 'web/src/lib/passKeys.ts'
 
 
 def urls(env):
@@ -83,6 +84,14 @@ def select(env, root=ROOT, require_pushed=False):
             raise ValueError(f'{repo}: selected commit must match origin/{branch}')
         result[repo] = sha
     return result
+
+
+def require_pass_key(env, stock):
+    """Without the public half for this address, no counter could sell offline."""
+    host = HOSTS[env].format('stock').removeprefix('https://')
+    listed = re.search(rf"'{re.escape(host)}':\s*\{{(.*?)\n?\s*\}},?\n(?=\s*'|\}})", (stock / PASS_KEYS).read_text(), re.DOTALL)
+    if listed is None or not re.search(r"x:\s*'[\w-]{43}',\s*y:\s*'[\w-]{43}'", listed[1]):
+        raise ValueError(f'stock: {PASS_KEYS} has no public key for {host}')
 
 
 def fingerprint():
@@ -242,6 +251,7 @@ def build(env, directory):
     with tempfile.TemporaryDirectory(prefix=f'fildah-{env}-') as temp:
         export = Path(temp)
         export_sources(sources, export)
+        require_pass_key(env, export / 'stock')
         for variable, image, args in build_commands(env, sources, export):
             print(f'Building locally {image}', flush=True)
             subprocess.run(args, check=True)
